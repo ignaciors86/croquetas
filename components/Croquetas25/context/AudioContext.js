@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useRef, useState, useEffect } from 'react';
+import React, { createContext, useContext, useRef, useState, useEffect, useCallback } from 'react';
 import { gsap } from 'gsap';
 import './AudioContext.scss';
 
@@ -14,36 +14,85 @@ export const useAudio = () => {
 
 const FADE_DURATION = 0.4;
 
-// AudioContext global único
+// ---------------------------------------------------------------------------
+// Grafo de Web Audio global (uno por página)
+//
+// Un <audio> solo puede tener UN MediaElementSourceNode en toda su vida. Si se
+// desconecta y luego se intenta crear otro, lanza InvalidStateError y el audio
+// queda fuera del grafo = mudo. Por eso cada elemento se conecta UNA vez al
+// analyser y no se desconecta hasta que el provider se desmonta. Los audios
+// pausados no emiten nada, así que pueden estar todos conectados a la vez.
+// ---------------------------------------------------------------------------
 let globalAudioContext = null;
-let globalSourceNode = null;
 let globalAnalyser = null;
-let connectedAudioElement = null;
+const sourceNodes = new WeakMap(); // HTMLAudioElement -> MediaElementAudioSourceNode
+
+const getAudioContext = () => {
+  if (typeof window === 'undefined') return null;
+  if (!globalAudioContext || globalAudioContext.state === 'closed') {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    globalAudioContext = new Ctx();
+    globalAnalyser = null;
+  }
+  if (!globalAnalyser) {
+    globalAnalyser = globalAudioContext.createAnalyser();
+    globalAnalyser.fftSize = 2048;
+    globalAnalyser.smoothingTimeConstant = 0.3;
+    globalAnalyser.connect(globalAudioContext.destination);
+  }
+  return globalAudioContext;
+};
+
+/**
+ * Llamar SINCRÓNICAMENTE dentro de un gesto del usuario (click/tap).
+ * Crea/reanuda el AudioContext y reproduce un buffer silencioso, que es lo que
+ * iOS Safari necesita para desbloquear el audio de la página.
+ */
+export const unlockAudio = () => {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch (e) {}
+};
+
+const connectToGraph = (audio) => {
+  const ctx = getAudioContext();
+  if (!ctx || !audio) return;
+  if (!sourceNodes.has(audio)) {
+    try {
+      const node = ctx.createMediaElementSource(audio);
+      node.connect(globalAnalyser);
+      sourceNodes.set(audio, node);
+    } catch (e) {
+      // Si falla, el audio sigue sonando por la salida normal del elemento
+    }
+  }
+};
+
+const disconnectFromGraph = (audio) => {
+  const node = sourceNodes.get(audio);
+  if (node) {
+    try { node.disconnect(); } catch (e) {}
+    sourceNodes.delete(audio);
+  }
+};
 
 export const AudioProvider = ({ children, track = null, audioSrcs = [] }) => {
-  // Extraer audioSrcs del track si está disponible
-  const audioSrcsFromTrack = React.useMemo(() => {
-    if (track) {
-      return track.srcs || (track.src ? [track.src] : []);
-    }
-    return [];
-  }, [track]);
-
-  const finalAudioSrcs = audioSrcsFromTrack.length > 0 ? audioSrcsFromTrack : audioSrcs;
-
-  // Normalizar audioSrcs
   const validAudioSrcs = React.useMemo(() => {
-    if (!finalAudioSrcs || !Array.isArray(finalAudioSrcs)) return [];
-    
-    return finalAudioSrcs
-      .map(src => {
-        if (typeof src === 'string') return src;
-        if (src?.default) return src.default;
-        return String(src);
-      })
-      .filter(src => typeof src === 'string' && src.length > 0 && 
-               (src.includes('.mp3') || src.includes('.wav') || src.includes('.ogg')));
-  }, [finalAudioSrcs]);
+    const list = track ? (track.srcs || (track.src ? [track.src] : [])) : audioSrcs;
+    if (!Array.isArray(list)) return [];
+    return list
+      .map(src => (typeof src === 'string' ? src : src?.default || String(src)))
+      .filter(src => typeof src === 'string' && /\.(mp3|wav|ogg|m4a|aac)/i.test(src));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track]);
 
   // Estados
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -51,13 +100,13 @@ export const AudioProvider = ({ children, track = null, audioSrcs = [] }) => {
   const [isInitialized, setIsInitialized] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(0);
-  const [preloadProgress, setPreloadProgress] = useState(0);
   const [audioDurations, setAudioDurations] = useState([]);
   const [preloadedAudios, setPreloadedAudios] = useState(false);
-  
+
   // Refs
-  const audioElementsRef = useRef([]); // Array de elementos Audio (siempre usado, 1 o más)
+  const audioElementsRef = useRef([]);
   const currentAudioRef = useRef(null);
+  const currentIndexRef = useRef(0);
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
   const dataArrayRef = useRef(null);
@@ -65,474 +114,325 @@ export const AudioProvider = ({ children, track = null, audioSrcs = [] }) => {
   const volumeTweenRef = useRef(null);
   const fadeOutTweenRef = useRef(null);
   const fadeInTweenRef = useRef(null);
-  const preloadInProgressRef = useRef(false);
-
+  const wantsToPlayRef = useRef(false); // Intención de reproducción (sobrevive a cambios de tramo)
+  const primedRef = useRef(false);
+  const handleEndedRef = useRef(() => {});
   const audioRef = currentAudioRef;
 
-  // Función para configurar AudioContext (reconecta cuando cambia el audio)
+  const killTweens = () => {
+    [volumeTweenRef, fadeOutTweenRef, fadeInTweenRef].forEach(ref => {
+      if (ref.current) {
+        ref.current.kill();
+        ref.current = null;
+      }
+    });
+  };
+
   const setupAudioContext = async (audio) => {
     if (!audio) return;
-
-    // Si ya está conectado, solo resumir si es necesario
-    if (connectedAudioElement === audio && globalAudioContext && globalAnalyser) {
-      if (globalAudioContext.state === 'suspended') {
-        try {
-          await globalAudioContext.resume();
-        } catch (e) {}
-      }
-      audioContextRef.current = globalAudioContext;
-      analyserRef.current = globalAnalyser;
-      const bufferLength = globalAnalyser.frequencyBinCount;
-      if (!dataArrayRef.current) dataArrayRef.current = new Uint8Array(bufferLength);
-      if (!timeDataArrayRef.current) timeDataArrayRef.current = new Uint8Array(bufferLength);
-      setIsInitialized(true);
-      return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    connectToGraph(audio);
+    if (ctx.state === 'suspended') {
+      try { await ctx.resume(); } catch (e) {}
     }
-
-    // Desconectar audio anterior si es diferente
-    if (globalAudioContext && connectedAudioElement && connectedAudioElement !== audio) {
-      if (globalSourceNode) {
-        try {
-          globalSourceNode.disconnect();
-        } catch (e) {}
-      }
-      globalSourceNode = null;
-      connectedAudioElement = null;
-    }
-
-    // Crear AudioContext si no existe
-    if (!globalAudioContext || globalAudioContext.state === 'closed') {
-      globalAudioContext = new (window.AudioContext || window.webkitAudioContext)();
-    }
-
-    // Crear Analyser si no existe
-    if (!globalAnalyser) {
-      globalAnalyser = globalAudioContext.createAnalyser();
-      globalAnalyser.fftSize = 2048;
-      globalAnalyser.smoothingTimeConstant = 0.3;
-    }
-
-    // Conectar el audio al AudioContext
-    if (connectedAudioElement !== audio) {
-      try {
-        globalSourceNode = globalAudioContext.createMediaElementSource(audio);
-        connectedAudioElement = audio;
-        globalSourceNode.connect(globalAnalyser);
-        globalAnalyser.connect(globalAudioContext.destination);
-      } catch (connectError) {
-        if (connectError.name !== 'InvalidStateError') {
-          throw connectError;
-        }
-      }
-    }
-
-    // Resumir AudioContext si está suspendido
-    if (globalAudioContext.state === 'suspended') {
-      try {
-        await globalAudioContext.resume();
-      } catch (e) {}
-    }
-
-    // Configurar refs
-    audioContextRef.current = globalAudioContext;
+    audioContextRef.current = ctx;
     analyserRef.current = globalAnalyser;
     const bufferLength = globalAnalyser.frequencyBinCount;
-    dataArrayRef.current = new Uint8Array(bufferLength);
-    timeDataArrayRef.current = new Uint8Array(bufferLength);
-
+    if (!dataArrayRef.current || dataArrayRef.current.length !== bufferLength) {
+      dataArrayRef.current = new Uint8Array(bufferLength);
+      timeDataArrayRef.current = new Uint8Array(bufferLength);
+    }
     setIsInitialized(true);
   };
 
-  // Inicializar todos los audios (uno o más, misma lógica)
-  const initializeAllAudios = async (srcs) => {
-    if (!srcs || srcs.length === 0) {
+  /**
+   * iOS solo deja reproducir un <audio> sin gesto si ese mismo elemento ya se
+   * reprodujo antes dentro de un gesto. Al primer play() con gesto, "cebamos"
+   * el resto de tramos (play muteado + pause) para que los cambios de tramo
+   * automáticos (evento ended) no sean rechazados.
+   */
+  const primeOtherAudios = (except) => {
+    if (primedRef.current) return;
+    primedRef.current = true;
+    audioElementsRef.current.forEach(el => {
+      if (!el || el === except) return;
+      el.muted = true;
+      const p = el.play();
+      if (p && p.then) {
+        p.then(() => {
+          el.pause();
+          el.currentTime = 0;
+          el.muted = false;
+        }).catch(() => {
+          el.muted = false;
+          primedRef.current = false; // Reintentar en el siguiente gesto
+        });
+      } else {
+        el.muted = false;
+      }
+    });
+  };
+
+  // Cargar todos los audios del track
+  useEffect(() => {
+    if (validAudioSrcs.length === 0) {
       setPreloadedAudios(true);
-      setPreloadProgress(100);
-      preloadInProgressRef.current = false;
+      setIsLoaded(true);
+      setLoadingProgress(100);
       return;
     }
-    
-    if (preloadInProgressRef.current) return;
-    if (audioElementsRef.current.length === srcs.length) return;
 
-    // Limpiar audios anteriores
-    audioElementsRef.current.forEach(audio => {
-      if (audio) {
-        audio.pause();
-        audio.src = '';
-        audio.load();
-      }
-    });
-    audioElementsRef.current = [];
-    
-    setPreloadProgress(0);
-    preloadInProgressRef.current = true;
-    
-    const durations = [];
-    
-    // Función para cargar un audio
-    const loadAudio = async (i, audioSrc) => {
-      let audioSrcString = typeof audioSrc === 'string' ? audioSrc : (audioSrc?.default || audioSrc);
-      if (typeof audioSrcString !== 'string') audioSrcString = String(audioSrcString);
+    let cancelled = false;
+    const durations = new Array(validAudioSrcs.length).fill(0);
+    const elements = [];
 
-      if (!audioSrcString || !audioSrcString.includes('.')) return null;
-
-      if (!audioSrcString.startsWith('http') && !audioSrcString.startsWith('data:')) {
-        if (!audioSrcString.startsWith('/')) audioSrcString = '/' + audioSrcString;
-      }
-      
+    const loadAudio = (i, src) => new Promise((resolve) => {
+      const url = src.startsWith('http') || src.startsWith('data:') || src.startsWith('/') ? src : `/${src}`;
       const audio = new Audio();
       audio.preload = 'auto';
-      audio.src = audioSrcString;
-      audio.volume = 0;
-      audio.pause();
-      
-      await new Promise((resolve) => {
-        let resolved = false;
-        const cleanup = () => {
-          audio.removeEventListener('canplay', handleCanPlay);
-          audio.removeEventListener('loadeddata', handleLoadedData);
-          audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
-          audio.removeEventListener('error', handleError);
-        };
-        
-        const handleCanPlay = () => {
-          if (!resolved && audio.readyState >= 2) {
-            resolved = true;
-            cleanup();
-            resolve();
-          }
-        };
-        
-        const handleLoadedData = () => {
-          if (!resolved && audio.readyState >= 2) {
-            resolved = true;
-            cleanup();
-            resolve();
-          }
-        };
-        
-        const handleLoadedMetadata = () => {
-          if (!resolved && audio.readyState >= 1 && audio.duration && isFinite(audio.duration) && audio.duration > 0) {
-            resolved = true;
-            cleanup();
-            durations[i] = audio.duration;
-            resolve();
-          }
-        };
-        
-        const handleError = () => {
-          if (!resolved) {
-            resolved = true;
-            cleanup();
-            durations[i] = 0;
-            resolve();
-          }
-        };
-        
-        audio.addEventListener('canplay', handleCanPlay);
-        audio.addEventListener('loadeddata', handleLoadedData);
-        audio.addEventListener('loadedmetadata', handleLoadedMetadata);
-        audio.addEventListener('error', handleError);
-        
-        try {
-          audio.load();
-        } catch (error) {
-          if (!resolved) {
-            resolved = true;
-            cleanup();
-            resolve();
-          }
-        }
-      });
-      
-      return audio;
-    };
+      audio.playsInline = true;
+      audio.setAttribute('playsinline', '');
+      audio.crossOrigin = 'anonymous';
+      audio.src = url;
+      audio.addEventListener('ended', () => handleEndedRef.current(i));
+      elements[i] = audio;
 
-    // Cargar todos los audios
-    const loadPromises = [];
-    for (let i = 0; i < srcs.length; i++) {
-      loadPromises.push(
-        loadAudio(i, srcs[i]).then(audio => {
-          if (audio) {
-            audioElementsRef.current[i] = audio;
-            if (i === 0) {
-              currentAudioRef.current = audio;
-              if (durations[0] && durations[0] > 0) {
-        setIsLoaded(true);
-                setLoadingProgress(100);
-              }
-            }
-            setPreloadProgress(Math.round(((i + 1) / srcs.length) * 100));
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        audio.removeEventListener('loadedmetadata', onMeta);
+        audio.removeEventListener('canplay', onMeta);
+        audio.removeEventListener('error', finish);
+        clearTimeout(timeoutId);
+        durations[i] = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        resolve(audio);
+      };
+      const onMeta = () => {
+        if (isFinite(audio.duration) && audio.duration > 0) finish();
+      };
+      // iOS no precarga audio sin gesto: con loadedmetadata basta, y si ni eso
+      // llega, no bloqueamos la carga para siempre.
+      const timeoutId = setTimeout(finish, 8000);
+      audio.addEventListener('loadedmetadata', onMeta);
+      audio.addEventListener('canplay', onMeta);
+      audio.addEventListener('error', finish);
+      try { audio.load(); } catch (e) { finish(); }
+    });
+
+    (async () => {
+      let loadedCount = 0;
+      await Promise.all(validAudioSrcs.map((src, i) =>
+        loadAudio(i, src).then(() => {
+          loadedCount++;
+          if (cancelled) return;
+          if (i === 0) {
+            currentAudioRef.current = elements[0];
+            setIsLoaded(true);
           }
+          setLoadingProgress(Math.round((loadedCount / validAudioSrcs.length) * 100));
         })
-      );
-    }
+      ));
+      if (cancelled) return;
+      audioElementsRef.current = elements;
+      currentAudioRef.current = elements[currentIndexRef.current] || elements[0];
+      setAudioDurations([...durations]);
+      setLoadingProgress(100);
+      setPreloadedAudios(true);
+    })();
 
-    await Promise.all(loadPromises);
-    setAudioDurations(durations);
-    setPreloadedAudios(true);
-    preloadInProgressRef.current = false;
-  };
+    // Exponer los elementos aunque aún no hayan terminado de cargar
+    audioElementsRef.current = elements;
 
-  // Cargar duraciones e inicializar audios
-  useEffect(() => {
-    if (!validAudioSrcs || validAudioSrcs.length === 0) return;
-
-    const loadDurations = async () => {
-      const durations = [];
-      for (let i = 0; i < validAudioSrcs.length; i++) {
-        const src = validAudioSrcs[i];
-        const srcString = typeof src === 'string' ? src : (src?.default || src);
-        const audio = new Audio(srcString);
+    return () => {
+      cancelled = true;
+      killTweens();
+      elements.forEach(audio => {
+        if (!audio) return;
         try {
-          await new Promise((resolve) => {
-            const handleLoaded = () => {
-              audio.removeEventListener('loadedmetadata', handleLoaded);
-              durations[i] = audio.duration || 0;
-                resolve();
-            };
-            audio.addEventListener('loadedmetadata', handleLoaded);
-            audio.load();
-          });
-        } catch (error) {
-          durations[i] = 0;
-        }
-      }
-      setAudioDurations(durations);
+          audio.pause();
+          disconnectFromGraph(audio);
+          audio.removeAttribute('src');
+          audio.load();
+        } catch (e) {}
+      });
+      audioElementsRef.current = [];
+      currentAudioRef.current = null;
+      wantsToPlayRef.current = false;
+      primedRef.current = false;
     };
-
-    loadDurations();
-
-    // Inicializar todos los audios
-    if (!preloadInProgressRef.current && audioElementsRef.current.length === 0) {
-      initializeAllAudios(validAudioSrcs);
-    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [validAudioSrcs]);
 
-  // Actualizar currentAudioRef cuando cambia el índice
   useEffect(() => {
-    if (audioElementsRef.current.length > 0 && audioElementsRef.current[currentIndex]) {
-      currentAudioRef.current = audioElementsRef.current[currentIndex];
-    }
+    currentIndexRef.current = currentIndex;
   }, [currentIndex]);
 
-  // Manejar evento ended
-  useEffect(() => {
-    const audio = currentAudioRef.current;
-    if (!audio) return;
+  const fadeTo = (audio, volume, ref) => new Promise((resolve) => {
+    ref.current = gsap.to(audio, {
+      volume,
+      duration: FADE_DURATION,
+      ease: volume > 0 ? 'power2.out' : 'power2.in',
+      onComplete: () => {
+        ref.current = null;
+        resolve();
+      },
+    });
+  });
 
-    const handleEnded = () => {
-      const audio = currentAudioRef.current;
-      if (!audio || !audio.duration || audio.duration === 0 || isNaN(audio.duration)) return;
-      if (audio.currentTime < audio.duration - 1) return;
-      if (fadeOutTweenRef.current?.isActive()) return;
-      
+  // play(): rechaza la promesa si el navegador no deja reproducir (autoplay bloqueado)
+  const play = useCallback(async () => {
+    const idx = currentIndexRef.current;
+    const audio = audioElementsRef.current[idx] || audioElementsRef.current[0];
+    if (!audio) throw new Error('Audio no cargado');
+
+    currentAudioRef.current = audio;
+    await setupAudioContext(audio);
+
+    killTweens();
+    audio.volume = 0;
+    try {
+      await audio.play();
+    } catch (error) {
       setIsPlaying(false);
-      const srcs = validAudioSrcs;
-      const idx = currentIndex;
-      const cycleCompleted = window.__imageCycleCompleted?.[idx] || false;
-      
-      if (!cycleCompleted && srcs?.length > 1) {
-        window.dispatchEvent(new CustomEvent('audioSegmentEnded', { 
-          detail: { currentIndex: idx, isLastAudio: idx === srcs.length - 1, wasPlaying: true, waitingForImageCycle: true } 
-        }));
-        return;
-      }
-      
-      if (!srcs || srcs.length <= 1 || idx === srcs.length - 1) {
-        window.dispatchEvent(new CustomEvent('audioSegmentEnded', { 
-          detail: { currentIndex: idx, isLastAudio: true, wasPlaying: true } 
-        }));
-        return;
-      }
-      
-      const nextIndex = idx + 1;
-      window.dispatchEvent(new CustomEvent('audioSegmentEnded', { 
-        detail: { currentIndex: idx, nextIndex, isLastAudio: false, wasPlaying: true } 
-      }));
-
-      seekToAudio(nextIndex, 0);
-    };
-
-    audio.addEventListener('ended', handleEnded);
-    return () => audio.removeEventListener('ended', handleEnded);
-  }, [currentIndex, validAudioSrcs.length]);
-
-  // play() - UNIFICADO para uno o múltiples audios
-  const play = async () => {
-    const audio = audioElementsRef.current[currentIndex] || audioElementsRef.current[0];
-    if (!audio) return;
-
-      currentAudioRef.current = audio;
-
-    try {
-      await setupAudioContext(audio);
-          } catch (error) {
-        return;
-      }
-      
-    try {
-          audio.volume = 0;
-          await audio.play();
-          setIsPlaying(true);
-          
-          if (volumeTweenRef.current) {
-            volumeTweenRef.current.kill();
-          }
-
-          volumeTweenRef.current = gsap.to(audio, {
-            volume: 1,
-        duration: FADE_DURATION,
-        ease: 'power2.out',
-            onComplete: () => {
-              volumeTweenRef.current = null;
-            }
-          });
-        } catch (error) {
-            setIsPlaying(false);
+      throw error;
     }
-  };
+    wantsToPlayRef.current = true;
+    setIsPlaying(true);
+    primeOtherAudios(audio);
+    fadeTo(audio, 1, volumeTweenRef);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // pause() - UNIFICADO
-  const pause = () => {
+  const pause = useCallback(() => {
+    wantsToPlayRef.current = false;
     const audio = currentAudioRef.current;
     if (!audio || audio.paused) {
+      setIsPlaying(false);
       return Promise.resolve();
     }
-
-    if (volumeTweenRef.current) {
-      volumeTweenRef.current.kill();
-    }
-    
-    return new Promise((resolve) => {
-      fadeOutTweenRef.current = gsap.to(audio, {
-        volume: 0,
-        duration: FADE_DURATION,
-        ease: 'power2.in',
-        onComplete: () => {
-          audio.pause();
-          fadeOutTweenRef.current = null;
-          setIsPlaying(false);
-          resolve();
-        }
-      });
+    killTweens();
+    return fadeTo(audio, 0, fadeOutTweenRef).then(() => {
+      audio.pause();
+      setIsPlaying(false);
     });
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // seekToAudio() - UNIFICADO
-  const seekToAudio = async (index, targetTime = 0) => {
-    if (index < 0 || index >= validAudioSrcs.length) return;
-    if (index === currentIndex && targetTime === 0) return;
+  /**
+   * Cambia de tramo (o de tiempo dentro del tramo actual).
+   * options.forcePlay: reproducir aunque el audio actual ya no esté sonando
+   * (p.ej. al terminar un tramo y pasar al siguiente).
+   */
+  const seekToAudio = useCallback(async (index, targetTime = 0, options = {}) => {
+    const elements = audioElementsRef.current;
+    if (index < 0 || index >= elements.length) return;
 
-    const wasPlaying = isPlaying || (currentAudioRef.current && !currentAudioRef.current.paused);
+    const fromIndex = currentIndexRef.current;
     const currentAudio = currentAudioRef.current;
+    const shouldPlay = options.forcePlay || wantsToPlayRef.current;
 
-    // Si es el mismo audio, solo cambiar tiempo
-    if (index === currentIndex && currentAudio) {
-      if (currentAudio.readyState >= 2) {
-        currentAudio.currentTime = targetTime;
+    // Mismo tramo: solo mover el tiempo
+    if (index === fromIndex && currentAudio) {
+      currentAudio.currentTime = targetTime;
+      if (shouldPlay && currentAudio.paused) {
+        try {
+          await currentAudio.play();
+          setIsPlaying(true);
+        } catch (e) {
+          setIsPlaying(false);
         }
-        return;
       }
-      
-    // Cambiar a nuevo audio
-    const newAudio = audioElementsRef.current[index];
+      return;
+    }
+
+    const newAudio = elements[index];
     if (!newAudio) return;
 
-    // Fade out del audio actual si estaba reproduciendo
-    if (wasPlaying && currentAudio && !currentAudio.paused) {
-      if (fadeOutTweenRef.current) {
-        fadeOutTweenRef.current.kill();
-      }
+    killTweens();
 
-      await new Promise((resolve) => {
-        fadeOutTweenRef.current = gsap.to(currentAudio, {
-          volume: 0,
-          duration: FADE_DURATION,
-          ease: 'power2.in',
-          onComplete: () => {
-            currentAudio.pause();
-            currentAudio.currentTime = 0;
-            fadeOutTweenRef.current = null;
-            resolve();
-          }
-        });
-      });
-    } else if (currentAudio) {
+    // Fade out del tramo actual
+    if (currentAudio && !currentAudio.paused && !currentAudio.ended) {
+      await fadeTo(currentAudio, 0, fadeOutTweenRef);
+    }
+    if (currentAudio) {
       currentAudio.pause();
+      currentAudio.currentTime = 0;
     }
 
-    // Cambiar al nuevo audio
     currentAudioRef.current = newAudio;
-      setCurrentIndex(index);
-      
-    // Esperar a que el nuevo audio esté listo
-    if (newAudio.readyState < 2) {
-      await new Promise((resolve) => {
-        const handleReady = () => {
-          newAudio.removeEventListener('canplay', handleReady);
-          newAudio.removeEventListener('loadeddata', handleReady);
-          resolve();
-        };
-        newAudio.addEventListener('canplay', handleReady);
-        newAudio.addEventListener('loadeddata', handleReady);
-        if (newAudio.readyState >= 2) resolve();
-      });
+    currentIndexRef.current = index;
+    setCurrentIndex(index);
+
+    await setupAudioContext(newAudio);
+    newAudio.currentTime = targetTime > 0 ? targetTime : 0;
+
+    if (!shouldPlay) {
+      newAudio.pause();
+      setIsPlaying(false);
+      return;
     }
 
-    // Configurar AudioContext para el nuevo audio
+    const tryPlay = async () => {
+      newAudio.volume = 0;
+      await newAudio.play();
+      wantsToPlayRef.current = true;
+      setIsPlaying(true);
+      fadeTo(newAudio, 1, fadeInTweenRef);
+    };
+
     try {
-      await setupAudioContext(newAudio);
-    } catch (err) {}
-
-    // Establecer tiempo si es necesario
-              if (targetTime > 0) {
-                newAudio.currentTime = targetTime;
-              }
-
-    // Reproducir si estaba reproduciendo
-              if (wasPlaying) {
+      await tryPlay();
+    } catch (err) {
+      // Un reintento corto (p.ej. si el audio aún no tenía datos)
+      await new Promise(r => setTimeout(r, 150));
       try {
-                  newAudio.volume = 0;
-        await newAudio.play();
-        setIsPlaying(true);
-
-        if (fadeInTweenRef.current) {
-          fadeInTweenRef.current.kill();
-        }
-
-                  fadeInTweenRef.current = gsap.to(newAudio, {
-                    volume: 1,
-          duration: FADE_DURATION,
-                    ease: 'power2.out',
-                    onComplete: () => {
-                      fadeInTweenRef.current = null;
-                    }
-                  });
-      } catch (err) {
+        await tryPlay();
+      } catch (retryErr) {
         setIsPlaying(false);
+        throw retryErr;
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Fin de un tramo: pasar al siguiente o avisar de que terminó todo
+  handleEndedRef.current = (i) => {
+    if (i !== currentIndexRef.current) return;
+    const total = audioElementsRef.current.length;
+    const isLastAudio = i >= total - 1;
+
+    window.dispatchEvent(new CustomEvent('audioSegmentEnded', {
+      detail: { currentIndex: i, isLastAudio, nextIndex: isLastAudio ? null : i + 1 },
+    }));
+
+    if (isLastAudio) {
+      wantsToPlayRef.current = false;
+      setIsPlaying(false);
+      return;
+    }
+    seekToAudio(i + 1, 0, { forcePlay: true }).catch(() => {});
   };
 
-  // Funciones auxiliares
-  const getTotalDuration = () => {
-    return audioDurations.reduce((sum, dur) => sum + dur, 0);
-  };
+  const getTotalDuration = useCallback(
+    () => audioDurations.reduce((sum, dur) => sum + (dur || 0), 0),
+    [audioDurations]
+  );
 
-  const getTotalElapsed = () => {
-      const audio = currentAudioRef.current;
+  const getTotalElapsed = useCallback(() => {
+    const audio = currentAudioRef.current;
     if (!audio) return 0;
     let total = 0;
-    for (let i = 0; i < currentIndex; i++) {
+    for (let i = 0; i < currentIndexRef.current; i++) {
       total += audioDurations[i] || 0;
     }
     return total + (audio.currentTime || 0);
-  };
+  }, [audioDurations]);
 
   const value = {
     audioRef,
+    audios: validAudioSrcs,
     analyserRef,
     dataArrayRef,
     timeDataArrayRef,
@@ -548,13 +448,12 @@ export const AudioProvider = ({ children, track = null, audioSrcs = [] }) => {
     getTotalDuration,
     getTotalElapsed,
     setIsInitialized,
-    isInitialized
+    isInitialized,
   };
-  
+
   return (
     <AudioContextReact.Provider value={value}>
       {children}
     </AudioContextReact.Provider>
   );
 };
-

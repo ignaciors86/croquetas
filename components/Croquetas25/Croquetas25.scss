@@ -173,3 +173,25 @@
   // pero mantenemos el className para posibles personalizaciones futuras
 }
 
+
+// Botón de arranque cuando el navegador bloquea el autoplay (iOS/Safari)
+.croquetas25__tap-to-start {
+  pointer-events: auto;
+  font-family: 'VCR', monospace;
+  font-size: clamp(18px, 4vw, 28px);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  border: 2px solid #ff0000;
+  box-shadow: 0 0 16px rgba(255, 0, 0, 0.6);
+  padding: 18px 32px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: croquetas25-tap-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes croquetas25-tap-pulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(255, 0, 0, 0.5); }
+  50% { box-shadow: 0 0 28px rgba(255, 0, 0, 0.9); }
+}

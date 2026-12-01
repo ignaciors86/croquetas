@@ -9,7 +9,7 @@ import { useGallery } from '../Gallery/Gallery';
 
 const MAINCLASS = 'background';
 
-const Background = ({ onTriggerCallbackRef, analyserRef, dataArrayRef, isInitialized, onVoiceCallbackRef, selectedTrack, showOnlyDiagonales = false, currentAudioIndex = null, onAllComplete = null, pause = null, isPlaying = true }) => {
+const Background = ({ onTriggerCallbackRef, analyserRef, dataArrayRef, isInitialized, onVoiceCallbackRef, selectedTrack, showOnlyDiagonales = false, currentAudioIndex = null, onAllComplete = null, pause = null, isPlaying = true, gallery = null }) => {
   const [squares, setSquares] = useState([]);
   // Estado para forzar recálculo cuando cambian las dimensiones
   const [viewportDimensions, setViewportDimensions] = useState(() => ({
@@ -21,7 +21,11 @@ const Background = ({ onTriggerCallbackRef, analyserRef, dataArrayRef, isInitial
   const lastProgressRef = useRef(0);
   const colorIndexRef = useRef(0);
   const recentImagePositionsRef = useRef([]); // Track de posiciones recientes para evitar solapamientos
-  const { getNextImage, allImages, isLoading, preloadNextImages, isLastImageRef } = useGallery(selectedTrack, null, onAllComplete, currentAudioIndex, !showOnlyDiagonales);
+  // Si el padre ya tiene una galería, usarla (antes había DOS instancias: la del
+  // padre controlaba el seek/progreso y esta pintaba las imágenes, desincronizadas
+  // y precargando todo por duplicado). La propia solo se usa como fallback.
+  const ownGallery = useGallery(gallery ? null : selectedTrack, null, onAllComplete, currentAudioIndex, !showOnlyDiagonales);
+  const { getNextImage, allImages, isLoading, preloadNextImages, isLastImageRef } = gallery || ownGallery;
   const MAX_SQUARES = 50;
   
   // Detectar si es Nachitos de Nochevieja (para no pausar animaciones)

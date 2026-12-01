@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { gsap } from 'gsap';
 import './Croquetas25.scss';
-import { AudioProvider, useAudio } from './context/AudioContext';
+import { AudioProvider, useAudio, unlockAudio } from './context/AudioContext';
 import { useTracks } from './hooks/useTracks';
 import Intro from './components/Intro/Intro';
 import Background from './components/Background/Background';
@@ -43,6 +43,8 @@ const Croquetas25 = () => {
 
   // Cuando se hace clic en cualquier croqueta: establecer selectedTrack y empezar
   const handleCroquetaClick = (track) => {
+    // Desbloquear Web Audio dentro del gesto del usuario (imprescindible en iOS)
+    unlockAudio();
     setSelectedTrack(track);
     window.history.replaceState({}, '', `/${normalizeId(track.id || track.name)}`);
   };
@@ -145,157 +147,98 @@ const Croquetas25 = () => {
 };
 
 const CroquetasContent = ({ track, isPlaying, setIsPlaying, onExit }) => {
-  const { audios, guion: guionPath, play, pause: pauseAudio, isLoaded, loadingProgress, audioRef, analyserRef, dataArrayRef, timeDataArrayRef, currentIndex, seekToAudio, getTotalElapsed, getTotalDuration, audioDurations } = useAudio();
-  
+  const {
+    audios, play, pause: pauseAudio, isPlaying: audioIsPlaying, isLoaded, loadingProgress,
+    audioRef, analyserRef, dataArrayRef, timeDataArrayRef, currentIndex, seekToAudio,
+    getTotalElapsed, getTotalDuration, audioDurations,
+  } = useAudio();
+
+  // El estado real de reproducción vive en el AudioProvider; el padre solo lo refleja
+  React.useEffect(() => {
+    setIsPlaying(audioIsPlaying);
+  }, [audioIsPlaying, setIsPlaying]);
+
   // Manejar resize para recalcular todo
   React.useEffect(() => {
     const handleResize = () => {
-      // Forzar recálculo de canvas y elementos
-      // Los componentes individuales ya tienen sus propios listeners de resize
-      // pero podemos disparar un evento personalizado si es necesario
       window.dispatchEvent(new Event('croquetas-resize'));
     };
-
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleResize);
-      
-      return () => {
+    return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
     };
   }, []);
-  
-  // Refs para manejar pause/play con clic y mantener pulsado
-  const wasPlayingBeforeHoldRef = React.useRef(false);
-  const holdTimeoutRef = React.useRef(null);
-  const isHoldingRef = React.useRef(false);
-  const mouseDownTimeRef = React.useRef(0);
-  // Cargar imágenes desde el principio (audioStarted = true para que se carguen inmediatamente)
-  // El parámetro audioStarted controla cuándo se cargan las imágenes, no cuándo se muestran
-  const { isLoading: imagesLoading, preloadProgress: imagesProgress, seekToImagePosition } = useGallery(track, null, null, currentIndex, true);
-  const [loadingFadedOut, setLoadingFadedOut] = useState(false);
+
+  // Una única instancia de la galería, compartida con Background
+  const gallery = useGallery(track, null, null, currentIndex, true);
+  const { isLoading: imagesLoading, preloadProgress: imagesProgress, seekToImagePosition } = gallery;
+
   const [autoPlayAttempted, setAutoPlayAttempted] = useState(false);
+  const [needsTap, setNeedsTap] = useState(false); // Autoplay bloqueado: pedir un toque
   const [seekLoading, setSeekLoading] = useState(false);
-  const [elementsVisible, setElementsVisible] = useState(false); // Controla si los elementos de reproducción son visibles
-  const imageCycleCompletedRef = React.useRef(false); // Flag para rastrear si el ciclo de imágenes se completó
-  const shouldExitRef = React.useRef(false); // Flag para controlar salida después de último tramo
+  const [elementsVisible, setElementsVisible] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [currentSegmentTime, setCurrentSegmentTime] = useState(0); // Tiempo relativo al tramo actual
-  const [currentSegmentDuration, setCurrentSegmentDuration] = useState(0); // Duración del tramo actual
-  const [activeSegment, setActiveSegment] = useState(null); // Segmento activo actual
+  const [currentSegmentTime, setCurrentSegmentTime] = useState(0);
+  const [currentSegmentDuration, setCurrentSegmentDuration] = useState(0);
+  const [activeSegment, setActiveSegment] = useState(null);
   const [guion, setGuion] = useState(null);
   const onTriggerCallbackRef = React.useRef(null);
   const onVoiceCallbackRef = React.useRef(null);
-  
-  // Refs para elementos a animar en entrada/salida
   const playbackElementsRef = React.useRef(null);
   const backgroundContainerRef = React.useRef(null);
+  const exitingRef = React.useRef(false);
 
   const combinedProgress = Math.round((imagesProgress + loadingProgress) / 2);
-  const audioReady = isLoaded && loadingProgress >= 50;
-  // Asegurar que el loader se muestre si las imágenes aún no han empezado a cargar
-  // o si están cargando pero el progreso es bajo
-  const imagesReady = !imagesLoading && imagesProgress >= 10;
+  const audioReady = isLoaded;
+  // Basta con que estén las primeras imágenes; el resto se carga en segundo plano
+  const imagesReady = !imagesLoading;
   const everythingReady = audioReady && imagesReady;
-  // Mostrar loading hasta que los elementos de reproducción sean visibles (con fade)
-  // El loader se oculta cuando isPlaying es true Y elementsVisible es true
-  const showLoading = (!elementsVisible || !isPlaying || seekLoading) && (!loadingFadedOut || !elementsVisible);
+  const showLoading = (!elementsVisible && !needsTap) || seekLoading;
 
-  // Log de depuración eliminado - innecesario en producción
+  // Animación de entrada de los elementos de reproducción
+  const revealPlayback = React.useCallback(() => {
+    setNeedsTap(false);
+    setElementsVisible(true);
+    requestAnimationFrame(() => {
+      const enterTimeline = gsap.timeline();
+      const borderSquaresCanvas = document.querySelector('.border-squares-synthesizer');
+      if (borderSquaresCanvas) {
+        gsap.set(borderSquaresCanvas, { opacity: 0 });
+        enterTimeline.to(borderSquaresCanvas, { opacity: 1, duration: 0.6, ease: 'power2.out' }, 0);
+      }
+      const diagonalCanvas = document.querySelector('.diagonal-synthesizer');
+      if (diagonalCanvas) {
+        gsap.set(diagonalCanvas, { opacity: 0 });
+        enterTimeline.to(diagonalCanvas, { opacity: 1, duration: 0.6, ease: 'power2.out' }, 0.1);
+      }
+      if (playbackElementsRef.current) {
+        gsap.set(playbackElementsRef.current, { opacity: 0 });
+        enterTimeline.to(playbackElementsRef.current, { opacity: 1, duration: 0.5, ease: 'power2.out' }, 0.2);
+      }
+    });
+  }, []);
 
-  // Cuando todo esté listo: ocultar loading e iniciar play automáticamente
-  // Solo si el usuario ya hizo clic en la croqueta (selectedTrack está establecido)
-  const playRef = React.useRef(play);
+  // Autoplay cuando todo está listo. Si el navegador lo bloquea (iOS/Safari,
+  // porque el gesto del clic en la croqueta ya "caducó" durante la carga),
+  // mostramos un botón para que el usuario dé un toque y arrancamos ahí.
   React.useEffect(() => {
-    playRef.current = play;
-  }, [play]);
+    if (!everythingReady || autoPlayAttempted) return;
+    setAutoPlayAttempted(true);
+    play()
+      .then(revealPlayback)
+      .catch(() => setNeedsTap(true));
+  }, [everythingReady, autoPlayAttempted, play, revealPlayback]);
 
-  // Ref para evitar múltiples ejecuciones del play automático
-  const playAttemptedRef = React.useRef(false);
-  
-  React.useEffect(() => {
-    // Resetear el flag si everythingReady cambia a false (nuevo track)
-    if (!everythingReady) {
-      playAttemptedRef.current = false;
-      return;
-    }
-    
-    if (everythingReady && !autoPlayAttempted && !isPlaying && !playAttemptedRef.current) {
-      playAttemptedRef.current = true; // Marcar inmediatamente para evitar doble ejecución
-      setAutoPlayAttempted(true);
-      setLoadingFadedOut(true);
-      
-      // Iniciar play inmediatamente (el usuario ya hizo clic en la croqueta)
-      playRef.current().then(() => {
-        setIsPlaying(true);
-        // Mostrar elementos de reproducción con animación suave
-        setElementsVisible(true);
-        
-        // Animar entrada de elementos suavemente (inverso de salida)
-        requestAnimationFrame(() => {
-          const enterTimeline = gsap.timeline();
-          
-          // Mostrar canvas de cuadrados/círculos con borde
-          const borderSquaresCanvas = document.querySelector('.border-squares-synthesizer');
-          if (borderSquaresCanvas) {
-            gsap.set(borderSquaresCanvas, { opacity: 0 });
-            enterTimeline.to(borderSquaresCanvas, {
-              opacity: 1,
-        duration: 0.6,
-              ease: 'power2.out'
-      }, 0);
-    }
-    
-          // Mostrar canvas de diagonales dinámicas
-          const diagonalCanvas = document.querySelector('.diagonal-synthesizer');
-          if (diagonalCanvas) {
-            gsap.set(diagonalCanvas, { opacity: 0 });
-            enterTimeline.to(diagonalCanvas, {
-              opacity: 1,
-        duration: 0.6,
-              ease: 'power2.out'
-            }, 0.1);
-          }
-          
-          // Mostrar elementos de reproducción
-          if (playbackElementsRef.current) {
-            gsap.set(playbackElementsRef.current, { opacity: 0 });
-            enterTimeline.to(playbackElementsRef.current, {
-            opacity: 1, 
-              duration: 0.5,
-            ease: 'power2.out' 
-            }, 0.2);
-          }
-        });
-      }).catch((err) => {
-        // Si falla, el efecto de reintento se encargará
-        playAttemptedRef.current = false;
-      });
-    }
-  }, [everythingReady, autoPlayAttempted, isPlaying]);
-  
-  // Reintentar play si falló (usando estado en lugar de setTimeout)
-  const [playRetryCount, setPlayRetryCount] = React.useState(0);
-  React.useEffect(() => {
-    if (!isPlaying && autoPlayAttempted && everythingReady && playRetryCount < 1 && !playAttemptedRef.current) {
-      // Solo reintentar una vez si falló
-      playAttemptedRef.current = true;
-      const retryId = setTimeout(() => {
-        if (!isPlaying && everythingReady) {
-          playRef.current().then(() => {
-            setIsPlaying(true);
-            setElementsVisible(true);
-            setPlayRetryCount(0);
-          }).catch(() => {
-            setPlayRetryCount(prev => prev + 1);
-            playAttemptedRef.current = false;
-          });
-        }
-      }, 500);
-      return () => clearTimeout(retryId);
-    }
-  }, [isPlaying, autoPlayAttempted, everythingReady, playRetryCount]);
+  const handleTapToStart = (e) => {
+    e.stopPropagation();
+    unlockAudio();
+    play()
+      .then(revealPlayback)
+      .catch(() => setNeedsTap(true));
+  };
 
   // Determinar el segmento activo basado en currentIndex
   React.useEffect(() => {
@@ -449,80 +392,81 @@ const CroquetasContent = ({ track, isPlaying, setIsPlaying, onExit }) => {
     }
   }, [isPlaying, currentIndex, audioDurations, currentSegmentDuration]);
   
-  // Handlers para pause/play con clic y mantener pulsado
-  const handleMouseDown = React.useCallback((e) => {
-    // Ignorar clics en elementos interactivos
-    const target = e.target;
-    if (target.closest('button, a, input, [role="button"], .croquetas25__seek, .croquetas25__back-button, .seek, .seek__progressContainer, .seek__progressBar')) {
-      return;
-    }
+  // Pausa/play con toque y "mantener pulsado" (modo story).
+  // Pointer events: un solo flujo para ratón y táctil (con mouse+touch en
+  // móvil se disparaban los dos y se pausaba/reanudaba por duplicado).
+  const HOLD_MS = 200;
+  const holdTimeoutRef = React.useRef(null);
+  const isHoldingRef = React.useRef(false);
+  const holdPausedRef = React.useRef(false);
+  const wasPlayingOnDownRef = React.useRef(false);
+  const pointerActiveRef = React.useRef(false);
 
-    e.preventDefault();
-    e.stopPropagation();
-    
-    // Guardar el estado de reproducción actual ANTES de cualquier cambio
-    wasPlayingBeforeHoldRef.current = isPlaying;
-    isHoldingRef.current = true;
-    mouseDownTimeRef.current = Date.now();
-    
-    // Si está reproduciendo, pausar inmediatamente (para modo "mantener pulsado")
-    if (isPlaying) {
-      pauseAudio().then(() => {
-        setIsPlaying(false);
-      }).catch(() => {});
-    }
-    
-    // Configurar timeout para detectar si es un clic simple o mantener pulsado
-    holdTimeoutRef.current = setTimeout(() => {
-      // Si después de 200ms sigue pulsado, es "mantener pulsado" (story mode)
-      // Ya pausamos arriba, así que no hacer nada más
-    }, 200);
-  }, [isPlaying, pauseAudio, setIsPlaying]);
-  
-  const handleMouseUp = React.useCallback((e) => {
-    // Ignorar clics en elementos interactivos
-    const target = e.target;
-    if (target.closest('button, a, input, [role="button"], .croquetas25__seek, .croquetas25__back-button, .seek, .seek__progressContainer, .seek__progressBar')) {
-      return;
-    }
-    
-    e.preventDefault();
-    e.stopPropagation();
-    
-    const wasHolding = isHoldingRef.current;
-    const wasPlayingBefore = wasPlayingBeforeHoldRef.current;
-    const holdDuration = Date.now() - mouseDownTimeRef.current;
-    
-    isHoldingRef.current = false;
-    
-    // Limpiar timeout si existe
+  const isInteractiveTarget = (target) => !!target?.closest?.(
+    'button, a, input, [role="button"], .croquetas25__seek, .croquetas25__back-button, .seek, .seek__progressContainer, .seek__progressBar, .croquetas25__tap-to-start'
+  );
+
+  const clearHold = () => {
     if (holdTimeoutRef.current) {
       clearTimeout(holdTimeoutRef.current);
       holdTimeoutRef.current = null;
     }
-    
-    // Si fue un hold (más de 200ms), reanudar al soltar si estaba reproduciendo antes
-    if (wasHolding && holdDuration > 200 && wasPlayingBefore) {
-      // Reanudar solo si estaba reproduciendo antes
-      play().then(() => {
-        setIsPlaying(true);
-      }).catch(() => {});
-    } else if (wasHolding && holdDuration <= 200) {
-      // Si fue un clic rápido (menos de 200ms), toggle play/pause
-      if (wasPlayingBefore) {
-        // Estaba reproduciendo, ahora está pausado (por el mousedown), reanudar (toggle)
-        play().then(() => {
-          setIsPlaying(true);
-        }).catch(() => {});
-    } else {
-        // Estaba pausado, iniciar reproducción
-        play().then(() => {
-          setIsPlaying(true);
-        }).catch(() => {});
+  };
+
+  const handlePointerDown = React.useCallback((e) => {
+    if (!elementsVisible || isInteractiveTarget(e.target)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pointerActiveRef.current = true;
+    isHoldingRef.current = false;
+    holdPausedRef.current = false;
+    wasPlayingOnDownRef.current = audioIsPlaying;
+    clearHold();
+    holdTimeoutRef.current = setTimeout(() => {
+      // Sigue pulsado: modo "mantener" -> pausar mientras se mantiene
+      isHoldingRef.current = true;
+      if (wasPlayingOnDownRef.current) {
+        holdPausedRef.current = true;
+        pauseAudio();
       }
+    }, HOLD_MS);
+  }, [elementsVisible, audioIsPlaying, pauseAudio]);
+
+  const handlePointerUp = React.useCallback(() => {
+    if (!pointerActiveRef.current) return;
+    pointerActiveRef.current = false;
+    clearHold();
+
+    if (isHoldingRef.current) {
+      // Fin del "mantener pulsado": reanudar si lo pausamos nosotros
+      isHoldingRef.current = false;
+      if (holdPausedRef.current) {
+        holdPausedRef.current = false;
+        play().catch(() => {});
+      }
+      return;
     }
-  }, [isPlaying, pauseAudio, play, setIsPlaying]);
-  
+
+    // Toque corto: alternar play/pausa
+    if (wasPlayingOnDownRef.current) {
+      pauseAudio();
+    } else {
+      play().catch(() => {});
+    }
+  }, [play, pauseAudio]);
+
+  const handlePointerCancel = React.useCallback(() => {
+    if (!pointerActiveRef.current) return;
+    pointerActiveRef.current = false;
+    clearHold();
+    if (isHoldingRef.current && holdPausedRef.current) {
+      play().catch(() => {});
+    }
+    isHoldingRef.current = false;
+    holdPausedRef.current = false;
+  }, [play]);
+
+  React.useEffect(() => clearHold, []);
+
   // Función para salir con animaciones suaves
   const handleExitWithAnimation = React.useCallback(async () => {
     // 1. Fade del volumen a 0
@@ -589,93 +533,47 @@ const CroquetasContent = ({ track, isPlaying, setIsPlaying, onExit }) => {
     onExit();
   }, [pauseAudio, onExit]);
   
-  // Escuchar evento de ciclo completo de imágenes
+
+  // Fin de la colección: lo marca el final del ÚLTIMO audio (las imágenes
+  // simplemente van en bucle; antes era al revés y cortaba la canción o se
+  // quedaba en silencio sin volver al menú).
   React.useEffect(() => {
-    const handleImageCycleCompleted = (event) => {
-      const { segmentKey, audioIndex } = event.detail;
-      // Marcar que el ciclo se completó
-      imageCycleCompletedRef.current = true;
-      
-      // Verificar si es el último tramo
-      const isLastSegment = track?.segments && track.segments.length > 0 
-        ? audioIndex === track.segments.length - 1 
-        : audioIndex === (audios?.length || 1) - 1;
-      
-      if (isLastSegment) {
-        // Es el último tramo, hacer fade out y volver al menú
-        shouldExitRef.current = true;
-        pauseAudio().then(() => {
-          setIsPlaying(false);
-      });
-    } else {
-        // No es el último tramo, cambiar al siguiente con fade
-        const nextIndex = audioIndex + 1;
-        seekToAudio(nextIndex, 0).then(() => {
-          setIsPlaying(true);
-        });
-      }
+    const handleSegmentEnded = (event) => {
+      if (!event.detail?.isLastAudio || exitingRef.current) return;
+      exitingRef.current = true;
+      handleExitWithAnimation();
     };
-    
-    window.addEventListener('imageCycleCompleted', handleImageCycleCompleted);
-    return () => {
-      window.removeEventListener('imageCycleCompleted', handleImageCycleCompleted);
-    };
-  }, [track?.segments?.length, audios?.length, pauseAudio, seekToAudio, setIsPlaying]);
-  
-  // Volver al menú cuando se pausa después de completar el último tramo
-  React.useEffect(() => {
-    if (shouldExitRef.current && !isPlaying) {
-      // Usar handleExitWithAnimation en lugar de setTimeout
-      handleExitWithAnimation().then(() => {
-        shouldExitRef.current = false;
-      });
-    }
-  }, [isPlaying, handleExitWithAnimation]);
-  
-  // Resetear flag cuando cambia el tramo
-  React.useEffect(() => {
-    imageCycleCompletedRef.current = false;
-    // Resetear también el flag en window
-    if (typeof window !== 'undefined' && window.__imageCycleCompleted) {
-      window.__imageCycleCompleted[currentIndex] = false;
-    }
-  }, [currentIndex]);
-  
-  // Handlers para touch (móvil)
-  const handleTouchStart = React.useCallback((e) => {
-    handleMouseDown(e);
-  }, [handleMouseDown]);
-  
-  const handleTouchEnd = React.useCallback((e) => {
-    handleMouseUp(e);
-  }, [handleMouseUp]);
-  
+    window.addEventListener('audioSegmentEnded', handleSegmentEnded);
+    return () => window.removeEventListener('audioSegmentEnded', handleSegmentEnded);
+  }, [handleExitWithAnimation]);
+
   // Generar className basado en el nombre de la colección
   const collectionClassName = track ? normalizeId(track.name || track.id || '') : '';
-  
+
   return (
-    <div 
+    <div
       className={collectionClassName ? `croquetas25-collection-${collectionClassName}` : ''}
-      onMouseDown={handleMouseDown}
-      onMouseUp={handleMouseUp}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      style={{ width: '100%', height: '100%', position: 'relative' }}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{ width: '100%', height: '100%', position: 'relative', touchAction: 'manipulation', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
     >
-    <div ref={backgroundContainerRef}>
-    <Background 
-        selectedTrack={track}
-      analyserRef={analyserRef}
-      dataArrayRef={dataArrayRef}
-        currentAudioIndex={currentIndex}
-        isInitialized={!!analyserRef?.current}
-        showOnlyDiagonales={false}
-        onTriggerCallbackRef={onTriggerCallbackRef}
-        onVoiceCallbackRef={onVoiceCallbackRef}
-        pause={pauseAudio}
-        isPlaying={isPlaying}
-      />
-    </div>
+      <div ref={backgroundContainerRef}>
+        <Background
+          selectedTrack={track}
+          gallery={gallery}
+          analyserRef={analyserRef}
+          dataArrayRef={dataArrayRef}
+          currentAudioIndex={currentIndex}
+          isInitialized={!!analyserRef?.current}
+          showOnlyDiagonales={false}
+          onTriggerCallbackRef={onTriggerCallbackRef}
+          onVoiceCallbackRef={onVoiceCallbackRef}
+          pause={pauseAudio}
+          isPlaying={isPlaying}
+        />
+      </div>
 
       {showLoading && (
         <div className="croquetas25__loading-layer">
@@ -685,12 +583,24 @@ const CroquetasContent = ({ track, isPlaying, setIsPlaying, onExit }) => {
         </div>
       )}
 
-      {isPlaying && elementsVisible && (
+      {needsTap && !elementsVisible && (
+        <div className="croquetas25__loading-layer">
+          <button
+            type="button"
+            className="croquetas25__tap-to-start"
+            onClick={handleTapToStart}
+          >
+            Toca para empezar
+          </button>
+        </div>
+      )}
+
+      {elementsVisible && (
         <div className="croquetas25__playback-elements" ref={playbackElementsRef}>
-    <AudioAnalyzer 
-      audioRef={audioRef}
-      analyserRef={analyserRef}
-      dataArrayRef={dataArrayRef}
+          <AudioAnalyzer
+            audioRef={audioRef}
+            analyserRef={analyserRef}
+            dataArrayRef={dataArrayRef}
             timeDataArrayRef={timeDataArrayRef}
             currentAudioIndex={currentIndex}
             onBeat={(intensity, shouldBeSolid) => {
@@ -705,30 +615,29 @@ const CroquetasContent = ({ track, isPlaying, setIsPlaying, onExit }) => {
             }}
           />
 
-    <Seek 
+          <Seek
             selectedTrack={track}
-      audioRef={audioRef}
-      currentAudioIndex={currentIndex}
+            audioRef={audioRef}
+            currentAudioIndex={currentIndex}
             audioSrcs={audios}
             seekToImagePosition={seekToImagePosition}
-            setCurrentAudioIndex={(index, time = 0) => seekToAudio(index, time)}
+            setCurrentAudioIndex={(index, time = 0) => seekToAudio(index, time).catch(() => {})}
             onSeekLoading={setSeekLoading}
           />
 
           {guion && (
-    <Prompt 
-              textos={guion.textos || []} 
-              currentTime={currentSegmentTime} // Usar tiempo relativo al tramo actual
-              duration={currentSegmentDuration} // Usar duración del tramo actual
-      analyser={analyserRef?.current}
-    />
+            <Prompt
+              textos={guion.textos || []}
+              currentTime={currentSegmentTime}
+              duration={currentSegmentDuration}
+              analyser={analyserRef?.current}
+            />
           )}
 
           <BackButton onBack={handleExitWithAnimation} audioRef={audioRef} />
           <FullscreenButton />
         </div>
       )}
-
     </div>
   );
 };

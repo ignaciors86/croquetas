@@ -29,6 +29,15 @@ const AudioAnalyzer = ({ onBeat, onVoice, onAudioData, audioRef, currentAudioInd
   // Usar el estado interno para las dependencias del useEffect
   const isInitialized = externalSetIsInitialized ? isInitializedRef.current : internalIsInitialized;
   
+  // Callbacks en refs: el padre los recrea en cada render y no queremos
+  // reiniciar el bucle de análisis (y perder los historiales) por eso
+  const onBeatRef = useRef(onBeat);
+  const onVoiceRef = useRef(onVoice);
+  const onAudioDataRef = useRef(onAudioData);
+  onBeatRef.current = onBeat;
+  onVoiceRef.current = onVoice;
+  onAudioDataRef.current = onAudioData;
+
   const audioContextRef = useRef(null);
   const sourceNodeRef = useRef(null);
   const lastAudioIndexRef = useRef(null);
@@ -199,6 +208,7 @@ const AudioAnalyzer = ({ onBeat, onVoice, onAudioData, audioRef, currentAudioInd
   };
 
   useEffect(() => {
+    let waitForAudioReady = false;
     // Si cambió el audio, limpiar los historiales para empezar con datos frescos
     if (lastAudioIndexRef.current !== null && lastAudioIndexRef.current !== currentAudioIndex) {
       energyHistoryRef.current = [];
@@ -240,7 +250,6 @@ const AudioAnalyzer = ({ onBeat, onVoice, onAudioData, audioRef, currentAudioInd
     }
 
     let animationFrameId;
-    let waitForAudioReady = false;
 
     // Función auxiliar para calcular el centroide espectral
     const calculateSpectralCentroid = (frequencyData, audioContext, analyser) => {
@@ -400,10 +409,10 @@ const AudioAnalyzer = ({ onBeat, onVoice, onAudioData, audioRef, currentAudioInd
       
       if (rhythmDetected) {
         lastBeatTimeRef.current = now;
-        if (onBeat) {
+        if (onBeatRef.current) {
           try {
             // Pasar información sobre si debe ser cuadro sólido basado en análisis de frecuencias agudas
-            onBeat(normalizedVolume, solidSquareDetected);
+            onBeatRef.current(normalizedVolume, solidSquareDetected);
           } catch (error) {
             }
         }
@@ -418,9 +427,9 @@ const AudioAnalyzer = ({ onBeat, onVoice, onAudioData, audioRef, currentAudioInd
       
       if (voiceDetected) {
         lastVoiceTimeRef.current = now;
-        if (onVoice) {
+        if (onVoiceRef.current) {
           try {
-            onVoice(normalizedVolume, voiceEnergy);
+            onVoiceRef.current(normalizedVolume, voiceEnergy);
           } catch (error) {
             }
         } else {
@@ -432,7 +441,7 @@ const AudioAnalyzer = ({ onBeat, onVoice, onAudioData, audioRef, currentAudioInd
       const estimatedBPM = beatInterval > 0 ? 60000 / beatInterval : 0;
 
       // Preparar datos de audio para efectos futuros
-      if (onAudioData) {
+      if (onAudioDataRef.current) {
         const audioData = {
           // Energías por rango
           frequencies: rangeEnergy,
@@ -467,7 +476,7 @@ const AudioAnalyzer = ({ onBeat, onVoice, onAudioData, audioRef, currentAudioInd
           }
         };
 
-        onAudioData(audioData);
+        onAudioDataRef.current(audioData);
       }
       
       animationFrameId = requestAnimationFrame(analyze);
@@ -480,7 +489,7 @@ const AudioAnalyzer = ({ onBeat, onVoice, onAudioData, audioRef, currentAudioInd
         cancelAnimationFrame(animationFrameId);
       }
     };
-  }, [isInitialized, onBeat, onVoice, onAudioData, analyserRef, dataArrayRef, timeDataArrayRef, audioContextRef, audioRef, currentAudioIndex]);
+  }, [isInitialized, analyserRef, dataArrayRef, timeDataArrayRef, audioContextRef, audioRef, currentAudioIndex]);
 
   return null;
 };

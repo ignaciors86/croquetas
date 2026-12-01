@@ -19,6 +19,8 @@ const Prompt = ({ textos = [], currentTime = 0, duration = 0, typewriterInstance
   const promptRef = useRef(null);
   const textContainerRef = useRef(null);
   const [currentTextIndex, setCurrentTextIndex] = useState(-1);
+  const currentTimeRef = useRef(currentTime);
+  const currentTextIndexRef = useRef(-1);
   const [displayText, setDisplayText] = useState('');
   const timelineRef = useRef(null);
   const lastTextIndexRef = useRef(-1);
@@ -188,9 +190,9 @@ const Prompt = ({ textos = [], currentTime = 0, duration = 0, typewriterInstance
         } else if (time > lastTiming.endTime) {
           const timeSinceEnd = time - lastTiming.endTime;
           foundIndex = timeSinceEnd > 10 ? -1 : textTimings.length - 1;
-        } else if (currentTextIndex >= 0) {
+        } else if (currentTextIndexRef.current >= 0) {
           // Mantener el texto actual si estamos en un gap
-          foundIndex = currentTextIndex;
+          foundIndex = currentTextIndexRef.current;
         }
       }
       
@@ -207,13 +209,13 @@ const Prompt = ({ textos = [], currentTime = 0, duration = 0, typewriterInstance
     // Verificar periódicamente (cada 200ms) en lugar de en cada cambio de currentTime
     // Esto evita que se ejecute demasiado frecuentemente y bloquee el timeline
     checkIntervalRef.current = setInterval(() => {
-      const time = currentTime;
+      // Leer SIEMPRE el valor actual (antes se usaba el del closure y el texto
+      // se quedaba congelado hasta que el componente se volvía a montar)
+      const time = currentTimeRef.current;
       // Solo verificar si el tiempo cambió significativamente (más de 100ms)
       if (Math.abs(time - lastCheckedTimeRef.current) > 0.1) {
         const foundIndex = findTextIndex(time);
-        if (foundIndex !== currentTextIndex) {
-          setCurrentTextIndex(foundIndex);
-        }
+        setCurrentTextIndex(prev => (prev === foundIndex ? prev : foundIndex));
         lastCheckedTimeRef.current = time;
       }
     }, 200);
@@ -524,10 +526,8 @@ const Prompt = ({ textos = [], currentTime = 0, duration = 0, typewriterInstance
   
   // Sincronizar el timeline con el tiempo actual del audio (separado para no bloquear)
   // Usar un intervalo en lugar de depender directamente de currentTime para evitar ejecuciones excesivas
-  const currentTimeRef = useRef(currentTime);
-  useEffect(() => {
-    currentTimeRef.current = currentTime;
-  }, [currentTime]);
+  currentTimeRef.current = currentTime;
+  currentTextIndexRef.current = currentTextIndex;
   
   useEffect(() => {
     if (timelineRef.current && currentTextIndex !== -1 && textTimings.length > 0) {

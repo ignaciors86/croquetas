@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 
+// Se genera en el build (en Vercel public/ no es accesible por fs en runtime).
+// En desarrollo se recalcula en cada petición igualmente.
+export const dynamic = 'force-static';
+
 const TRACKS_DIR = path.join(process.cwd(), 'public', 'tracks');
 const IGNORED_FOLDERS = ['backups', 'node_modules', '.git', '_backup_original'];
 

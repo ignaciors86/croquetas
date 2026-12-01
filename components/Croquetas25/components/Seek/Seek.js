@@ -5,7 +5,8 @@ import './Seek.scss';
 
 const MAINCLASS = 'seek';
 
-const Seek = ({ squares, seekToImagePosition, selectedTrack, audioRef, currentAudioIndex, audioSrcs, setCurrentAudioIndex }) => {
+const Seek = ({ squares, seekToImagePosition, selectedTrack, audioRef, currentAudioIndex, audioSrcs, setCurrentAudioIndex, onSeekLoading }) => {
+  const isSeekingRef = useRef(false);
   const [progress, setProgress] = useState(0);
   const [audioDurations, setAudioDurations] = useState([]);
   const progressBarRef = useRef(null);
