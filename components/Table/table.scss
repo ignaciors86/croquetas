@@ -25,6 +25,10 @@ $serif: var(--font-serif), Georgia, serif;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 
+  // Todas las piezas en la única columna (si no, el mantel decorativo empuja
+  // al resto a una columna implícita y la mesa se descoloca)
+  > * { grid-column: 1; }
+
   &--center {
     grid-template-rows: 1fr;
     place-items: center;
@@ -50,14 +54,17 @@ $serif: var(--font-serif), Georgia, serif;
   }
 }
 
+// Comedor de Nochevieja: luz cálida de lámpara sobre la mesa
 .tbl--culo .tbl__bg {
-  background: radial-gradient(ellipse 70% 55% at 50% 42%, #1d6b4b 0%, #0e3b2b 55%, #061712 100%);
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 35%, rgba(255, 196, 120, 0.22), transparent 70%),
+    radial-gradient(ellipse 90% 80% at 50% 40%, #3a1d14 0%, #1e0e0a 60%, #0b0504 100%);
 }
 
 .tbl--cah .tbl__bg {
   background:
-    radial-gradient(ellipse 40% 50% at 50% 0%, rgba(255, 255, 255, 0.12), transparent 70%),
-    radial-gradient(ellipse 70% 60% at 50% 50%, #26262b 0%, #121214 60%, #050506 100%);
+    radial-gradient(ellipse 45% 40% at 50% 30%, rgba(255, 255, 255, 0.14), transparent 70%),
+    radial-gradient(ellipse 90% 80% at 50% 40%, #1c1c20 0%, #0e0e10 60%, #050506 100%);
 }
 
 // Tapete decorativo (ocupa asientos + mesa)
@@ -74,30 +81,31 @@ $serif: var(--font-serif), Georgia, serif;
   pointer-events: none;
 }
 
+// Mantel de cuadros (vichy) en perspectiva, con bordes que caen en sombra
 .tbl__felt {
   position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  transform: rotateX(42deg);
-  transform-origin: 50% 60%;
+  inset: -4% -6% -8%;
+  border-radius: 28px;
+  transform: rotateX(38deg);
+  transform-origin: 50% 70%;
   animation: tbl-table-in 1.1s $ease both;
-  box-shadow:
-    inset 0 0 0 10px rgba(0, 0, 0, 0.3),
-    inset 0 0 90px rgba(0, 0, 0, 0.55),
-    0 40px 80px rgba(0, 0, 0, 0.55);
+  -webkit-mask-image: radial-gradient(ellipse 72% 70% at 50% 50%, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 72% 70% at 50% 50%, #000 55%, transparent 100%);
 
   .tbl--culo & {
-    background: radial-gradient(ellipse at 50% 40%, #2f9b6c, #17603f 60%, #0f4a30);
-    border: 14px solid #4a2a12;
-    outline: 2px solid rgba(255, 210, 120, 0.25);
-    outline-offset: -18px;
+    background:
+      linear-gradient(90deg, rgba(196, 30, 46, 0.55) 50%, transparent 50%) 0 0 / 64px 64px,
+      linear-gradient(0deg, rgba(196, 30, 46, 0.55) 50%, transparent 50%) 0 0 / 64px 64px,
+      radial-gradient(ellipse at 50% 35%, #fff4e4, #eadcc6 70%);
+    box-shadow: inset 0 0 120px rgba(80, 30, 10, 0.55);
   }
 
   .tbl--cah & {
-    background: radial-gradient(ellipse at 50% 35%, #3a3a40, #1d1d21 65%, #141417);
-    border: 14px solid #0a0a0b;
-    outline: 2px solid rgba(255, 255, 255, 0.07);
-    outline-offset: -20px;
+    background:
+      linear-gradient(90deg, rgba(0, 0, 0, 0.55) 50%, transparent 50%) 0 0 / 64px 64px,
+      linear-gradient(0deg, rgba(0, 0, 0, 0.55) 50%, transparent 50%) 0 0 / 64px 64px,
+      radial-gradient(ellipse at 50% 35%, #6b6b72, #3a3a40 70%);
+    box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.7);
   }
 }
 
@@ -328,7 +336,7 @@ $serif: var(--font-serif), Georgia, serif;
   height: 40px;
   margin-bottom: 4px;
 
-  &__card {
+  .sp-card.tbl-fan__card {
     position: absolute;
     left: 50%;
     bottom: 0;
@@ -404,8 +412,8 @@ $serif: var(--font-serif), Georgia, serif;
 
 // Pila del Culo — tamaño según el alto disponible de la mesa
 .tbl-pile {
-  --pile-w: clamp(64px, 12vh, 124px);
-  --pile-w: clamp(56px, min(44cqh, 22cqw), 132px);
+  --pile-w: clamp(80px, 18vh, 190px);
+  --pile-w: clamp(76px, min(60cqh, 30cqw), 210px);
   position: relative;
   width: var(--pile-w);
   height: calc(var(--pile-w) * 1.5);
@@ -541,8 +549,8 @@ $serif: var(--font-serif), Georgia, serif;
 // CAH: carta negra y respuestas, según el alto disponible
 .tbl-black {
   flex: 0 0 auto;
-  width: clamp(110px, 24vh, 230px);
-  width: clamp(96px, min(58cqh, 30cqw), 240px);
+  width: clamp(120px, 28vh, 280px);
+  width: clamp(110px, min(68cqh, 34cqw), 300px);
   filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.7));
   animation: tbl-black-in 0.7s $spring both;
 
@@ -552,8 +560,8 @@ $serif: var(--font-serif), Georgia, serif;
 @keyframes tbl-black-in { from { opacity: 0; transform: translateY(-40px) rotate(-8deg) scale(0.7); } }
 
 .tbl-answers {
-  --ans-w: clamp(70px, 14vh, 140px);
-  --ans-w: clamp(64px, min(40cqh, 16cqw), 140px);
+  --ans-w: clamp(84px, 18vh, 180px);
+  --ans-w: clamp(80px, min(54cqh, 19cqw), 200px);
   flex: 0 1 auto;
   display: flex;
   flex-wrap: wrap;
@@ -581,8 +589,8 @@ $serif: var(--font-serif), Georgia, serif;
 }
 
 @container (max-width: 560px) {
-  .tbl-black { width: clamp(90px, 34cqh, 170px); }
-  .tbl-answers { max-width: 100%; --ans-w: clamp(56px, 24cqh, 100px); }
+  .tbl-black { width: clamp(110px, min(46cqh, 60cqw), 220px); }
+  .tbl-answers { max-width: 100%; --ans-w: clamp(76px, min(30cqh, 30cqw), 130px); }
 }
 
 .tbl-answer {
@@ -1517,7 +1525,7 @@ $serif: var(--font-serif), Georgia, serif;
   .tbl-fan {
     width: 58px;
     height: 28px;
-    &__card { width: 18px; }
+    .sp-card.tbl-fan__card { width: 18px; }
     &__count { min-width: 20px; height: 20px; font-size: 11px; line-height: 16px; }
   }
 
@@ -1555,4 +1563,111 @@ $serif: var(--font-serif), Georgia, serif;
     transition-duration: 0.01ms !important;
   }
   .tbl-confetti { display: none; }
+}
+
+// --- Anuncios temporales (encima de todo, sin bloquear) -------------------------------
+
+.tbl-announce {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.45), transparent 65%);
+  animation: tbl-announce-bg 1.5s ease both;
+
+  &__band {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 18px 20px;
+    text-align: center;
+    background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.6) 20%, rgba(0, 0, 0, 0.6) 80%, transparent);
+    animation: tbl-announce-band 1.5s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  }
+
+  &__title {
+    font: 900 clamp(38px, 9vw, 104px)/0.9 $display;
+    letter-spacing: -0.04em;
+    text-transform: uppercase;
+    color: #fff;
+    text-shadow: 0 0 34px var(--accent), 0 6px 0 rgba(0, 0, 0, 0.35);
+  }
+
+  &__sub {
+    font: 800 clamp(15px, 2.4vw, 22px)/1.2 $display;
+    opacity: 0.92;
+  }
+
+  &.tone-muted .tbl-announce__title { text-shadow: 0 0 24px rgba(255, 255, 255, 0.4), 0 6px 0 rgba(0, 0, 0, 0.35); }
+  &.tone-win .tbl-announce__title { color: #ffd23f; text-shadow: 0 0 40px rgba(255, 210, 63, 0.8), 0 6px 0 rgba(0, 0, 0, 0.35); }
+}
+
+@keyframes tbl-announce-bg {
+  0% { opacity: 0; }
+  15%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes tbl-announce-band {
+  0% { opacity: 0; transform: translateX(-30%) skewX(-12deg) scale(1.1); }
+  18% { opacity: 1; transform: translateX(0) skewX(-4deg) scale(1); }
+  75% { opacity: 1; transform: translateX(2%) skewX(-4deg); }
+  100% { opacity: 0; transform: translateX(30%) skewX(-12deg) scale(0.95); }
+}
+
+// Selector de nº de jugadores (lobby del Culo)
+.tbl-seg {
+  display: inline-flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.5);
+
+  &__opt {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 76px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.75);
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.15s ease;
+
+    b { font: 900 22px/1 $display; }
+    small { font: 700 11px/1 $display; opacity: 0.8; }
+
+    &.is-on {
+      background: var(--accent);
+      color: #160d10;
+      box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 45%, #000);
+    }
+
+    &:active { transform: translateY(2px); }
+  }
+}
+
+.tbl-wait {
+  font: 800 16px $display;
+  opacity: 0.85;
+  animation: gload-label 1.8s ease-in-out infinite;
+}
+
+// Contador de respuestas (CAH)
+.tbl-progress {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  font: 900 14px $display;
 }

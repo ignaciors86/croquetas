@@ -12,9 +12,9 @@ const newId = () => randomBytes(5).toString('base64url').replace(/[-_]/g, 'x').s
 // alguien se una con el enlace/QR.
 export async function POST(req: Request) {
   try {
-    const { name } = await req.json().catch(() => ({}));
+    const { name, seats } = await req.json().catch(() => ({}));
     const token = randomBytes(18).toString('base64url');
-    const state = createGame({ id: newId(), hostName: String(name || 'Anfitrión').slice(0, 24), hostToken: token });
+    const state = createGame({ id: newId(), hostName: String(name || 'Anfitrión').slice(0, 24), hostToken: token, seatCount: Number(seats) || undefined });
     const saved = await insertGame(state);
     return NextResponse.json({ gameId: saved.id, token, seat: 0, view: viewFor(saved, 0) });
   } catch (e: any) {

@@ -96,6 +96,49 @@ export function Banner({ big, title, hint }) {
   );
 }
 
+/**
+ * Anuncios temporales a pantalla completa ("Tu turno", "Mesa limpia"…):
+ * entran grandes, se quedan un instante y se van solos. Cola para no pisarse.
+ */
+export function useAnnouncer() {
+  const [current, setCurrent] = useState(null);
+  const queue = useRef([]);
+  const busy = useRef(false);
+  const timer = useRef(0);
+
+  const next = () => {
+    const item = queue.current.shift();
+    if (!item) { busy.current = false; setCurrent(null); return; }
+    busy.current = true;
+    setCurrent(item);
+    timer.current = setTimeout(next, item.ms || 1500);
+  };
+
+  const announce = (title, sub, tone = 'accent', ms) => {
+    const key = `${Date.now()}-${Math.random()}`;
+    // Evitar duplicados seguidos
+    const last = queue.current[queue.current.length - 1] || current;
+    if (last && last.title === title && last.sub === sub) return;
+    queue.current.push({ key, title, sub, tone, ms });
+    if (!busy.current) next();
+  };
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return [current, announce];
+}
+
+export function Announcer({ item }) {
+  if (!item) return null;
+  return (
+    <div className={`tbl-announce tone-${item.tone}`} key={item.key} role="status" aria-live="assertive">
+      <div className="tbl-announce__band">
+        <span className="tbl-announce__title">{item.title}</span>
+        {item.sub && <span className="tbl-announce__sub">{item.sub}</span>}
+      </div>
+    </div>
+  );
+}
+
 /** Crónica: los últimos sucesos de la partida, como fichas que entran por la izquierda. */
 export function Feed({ items, seatColor }) {
   return (

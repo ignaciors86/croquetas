@@ -47,12 +47,13 @@ export default function Hand({
   const n = hand.length;
   const isSmall = width < 640;
   // Tamaño según ancho Y alto disponibles: la mano ocupa como mucho ~22% del alto
-  const byHeight = (vh * 0.22) / 1.5 / 0.9;
+  // La mano ocupa como mucho ~30% del alto: cartas grandes y legibles
+  const byHeight = (vh * 0.3) / 1.5 / 0.86;
   const cardW = Math.round(isSmall
-    ? Math.max(64, Math.min(96, width / 4, byHeight))
-    : Math.max(84, Math.min(150, Math.max(110, width / 9), byHeight)));
+    ? Math.max(76, Math.min(128, width / 3.1, byHeight))
+    : Math.max(96, Math.min(190, Math.max(130, width / 7.5), byHeight)));
   const radius = isSmall ? width * 1.6 : Math.max(1000, width * 1.15);
-  const maxArc = Math.min(width - cardW * (isSmall ? 1.3 : 1), cardW * 0.62 * Math.max(1, n - 1));
+  const maxArc = Math.min(width - cardW * (isSmall ? 1.1 : 1), cardW * 0.66 * Math.max(1, n - 1));
   const spread = n > 1 ? Math.min(maxArc / radius, 1.0) : 0;
 
   const layout = (i) => {

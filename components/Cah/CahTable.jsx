@@ -7,8 +7,8 @@ import Hand from '@/components/Culo/Hand';
 import SharePanel from '@/components/Culo/SharePanel';
 import CahCard, { FilledSentence } from './CahCard';
 import {
-  Seat, seatLayout, IconButton, Icons, Banner, Confetti, ZoomCard, Feed, GameLoader,
-  HandInspector, avatarColor, shortName,
+  Seat, seatLayout, IconButton, Icons, Confetti, ZoomCard, GameLoader,
+  HandInspector, avatarColor, shortName, useAnnouncer, Announcer,
 } from '@/components/Table/Table';
 import { useFlyers, Flyers } from '@/components/Table/Flyers';
 import { useCroquetaTransition, HOME_BACKGROUND } from '@/components/Croquetas26/TransitionLayer';
@@ -69,6 +69,25 @@ export default function CahTable({ gameId }) {
   useEffect(() => { setSelected(sel => sel.filter(id => hand.includes(id))); }, [hand.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPickedAnswer(null); setSelected([]); }, [view?.round]);
 
+  // Anuncios temporales en los momentos clave de cada ronda
+  const [announcement, announce] = useAnnouncer();
+  const prev = useRef({});
+  useEffect(() => {
+    if (!view || you < 0) return;
+    const p = prev.current;
+    const czar = shortName(view.seats[view.czar]?.name);
+    if (view.phase === 'submitting' && view.round !== p.round) {
+      announce(`Ronda ${view.round}`, view.czar === you ? 'Eres el Zar 👑 · esta vez eliges tú' : `Zar: ${czar} · elige tu respuesta`, 'accent', 1700);
+    }
+    if (view.phase === 'judging' && p.phase !== 'judging') {
+      announce(view.czar === you ? '¡A elegir!' : 'Respuestas sobre la mesa', view.czar === you ? 'Toca tu favorita' : `${czar} está eligiendo`, 'accent', 1400);
+    }
+    if (view.phase === 'result' && p.phase !== 'result' && view.winner) {
+      announce(view.winner.seat === you ? '¡Punto para ti!' : `Punto para ${shortName(view.seats[view.winner.seat]?.name)}`, null, 'win', 1700);
+    }
+    prev.current = { round: view.round, phase: view.phase };
+  }, [view?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const toggle = (id) => {
     if (!canSubmit) { setZoom(id); return; }
     setSelected(sel => (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id].slice(-pick)));
@@ -128,22 +147,6 @@ export default function CahTable({ gameId }) {
   const winnerSeat = view.winner?.seat;
   const previewAnswers = selected.map(id => cards[id]?.text || '');
 
-  let banner = { big: false, title: '', hint: '' };
-  if (view.phase === 'lobby') {
-    banner = you === view.host
-      ? { title: 'La mesa está lista', hint: 'Invita con el QR, ajusta bots y empieza' }
-      : { title: 'Esperando al anfitrión…' };
-  } else if (view.phase === 'submitting') {
-    if (isCzar) banner = { big: true, title: 'Eres el Zar', hint: `Esta ronda eliges tú. Faltan ${pendingCount} respuesta${pendingCount === 1 ? '' : 's'}` };
-    else if (hasSubmitted) banner = { title: 'Respuesta enviada', hint: `Faltan ${pendingCount} · luego elige ${czarName}` };
-    else banner = { big: true, title: pick > 1 ? `Elige ${pick} cartas` : 'Elige tu carta', hint: 'Mira cómo queda la frase y arrástrala a la mesa' };
-  } else if (view.phase === 'judging') {
-    banner = isCzar
-      ? { big: true, title: 'Elige la ganadora', hint: 'Toca una respuesta y confirma' }
-      : { title: `${czarName} está eligiendo…`, hint: 'Las respuestas son anónimas' };
-  } else if (view.phase === 'result') {
-    banner = { big: true, title: `¡Punto para ${winnerSeat === you ? 'ti' : shortName(view.seats[winnerSeat]?.name)}!`, hint: 'Siguiente ronda en unos segundos…' };
-  }
 
   const blackContent = view.phase === 'submitting' && previewAnswers.length
     ? <FilledSentence black={blackText} answers={previewAnswers} />
@@ -209,6 +212,7 @@ export default function CahTable({ gameId }) {
                 <button type="button" className="gbtn gbtn--ghost gbtn--sm" onClick={() => act({ type: 'removeBot' })} aria-label="Quitar bot">− 🤖</button>
               )}
               <span className="tbl-lobbybar__count">{view.seats.length} en la mesa</span>
+              {you !== view.host && <p className="tbl-wait">Esperando a que empiece {czarName && shortName(view.seats[view.host]?.name)}…</p>}
               {you === view.host && (
                 <button type="button" className="gbtn gbtn--ghost gbtn--sm" onClick={() => act({ type: 'addBot' })} aria-label="Añadir bot">+ 🤖</button>
               )}
@@ -242,9 +246,6 @@ export default function CahTable({ gameId }) {
                   <div className="cah-card cah-card--white cah-card--back" />
                 </div>
               ))}
-              {!revealed && view.submitted.length === 0 && (
-                <p className="tbl-answers__empty">Aquí aparecerán las respuestas, boca abajo</p>
-              )}
               {revealed && view.answers.map((a, k) => {
                 const isWinner = view.pickedIndex === a.index;
                 const isPicked = pickedAnswer === a.index;
@@ -272,12 +273,16 @@ export default function CahTable({ gameId }) {
                 );
               })}
             </div>
-            <Feed items={(view.log || []).slice(-3)} seatColor={avatarColor} />
           </>
+        )}
+        {view.phase === 'submitting' && (
+          <span className="tbl-progress" aria-label={`Faltan ${pendingCount} respuestas`}>
+            {view.submitted.length}/{view.seats.length - 1}
+          </span>
         )}
       </section>
 
-      <Banner {...banner} />
+      <Announcer item={announcement} />
 
       <div className="tbl__actions">
         {error && <span className="tbl-error" role="alert">{error}</span>}
