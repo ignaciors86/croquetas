@@ -6,11 +6,32 @@ import { useCuloGame } from './useCuloGame';
 import Hand from './Hand';
 import CardFace, { CardBack } from './CardFace';
 import SharePanel from './SharePanel';
-import { ROLE_LABELS, rankOf, validatePlay, SEAT_COUNT } from '@/lib/culo/engine';
+import { ROLE_LABELS, rankOf, validatePlay, SEAT_COUNT, numberLabel, parseCard } from '@/lib/culo/engine';
+import {
+  Seat, seatLayout, IconButton, Icons, Banner, Confetti, ZoomCard, Feed, GameLoader,
+  HandInspector, avatarColor, shortName, useSeatStatus,
+} from '@/components/Table/Table';
+import { useFlyers, Flyers } from '@/components/Table/Flyers';
 import { useCroquetaTransition, HOME_BACKGROUND } from '@/components/Croquetas26/TransitionLayer';
 import config from '@/lib/croquetas26/sections.json';
 
 const section = config.sections.find(s => s.slug === 'el-culo');
+const ROLE_EMOJI = { presi: '👑', vice: '🎩', viceculo: '🧻', culo: '🍑' };
+
+// Texto corto de la última acción de un rival (bajo su nombre)
+const statusOf = (e) => {
+  if (!e) return null;
+  switch (e.kind) {
+    case 'play': return { text: `Echó ${e.short}`, tone: 'play', key: e.t };
+    case 'salto': return { text: `¡Salto! ${e.short}`, tone: 'hot', key: e.t };
+    case 'pass': return { text: 'Pasa', tone: 'muted', key: e.t };
+    case 'skipped': return { text: 'Saltado', tone: 'muted', key: e.t };
+    case 'out': return { text: '¡Fuera!', tone: 'win', key: e.t };
+    case 'give': return { text: 'Cartas dadas', tone: 'muted', key: e.t };
+    case 'clear': return { text: 'Sale', tone: 'play', key: e.t };
+    default: return null;
+  }
+};
 
 function JoinForm({ onJoin, full }) {
   const [name, setName] = useState('');
@@ -18,85 +39,95 @@ function JoinForm({ onJoin, full }) {
   const [error, setError] = useState(null);
   return (
     <form
-      className="culo-join"
+      className="tbl-join"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
         try { await onJoin(name.trim() || 'Invitada'); } catch (err) { setError(err.message); setBusy(false); }
       }}
     >
-      <p className="culo-join__title">Te han invitado a una partida de El Culo</p>
+      <span className="tbl-join__emoji" aria-hidden="true">🍑</span>
+      <p className="tbl-join__title">Te han invitado a jugar al Culo</p>
       {full ? (
-        <p className="culo-join__error">La mesa está llena (no quedan bots que sustituir).</p>
+        <p className="tbl-join__error">La mesa está llena.</p>
       ) : (
         <>
-          <label className="culo-field">
-            <span>Tu nombre</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} autoFocus placeholder="¿Cómo te llamas?" />
-          </label>
-          <button className="culo-btn culo-btn--primary" disabled={busy}>{busy ? 'Entrando…' : 'Sentarme'}</button>
-          {error && <p className="culo-join__error">{error}</p>}
+          <input className="tbl-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} autoFocus placeholder="Tu nombre" aria-label="Tu nombre" />
+          <button className="gbtn gbtn--primary gbtn--block" disabled={busy}>{busy ? 'Entrando…' : 'Sentarme a la mesa'}</button>
+          {error && <p className="tbl-join__error">{error}</p>}
         </>
       )}
     </form>
   );
 }
 
-function Opponent({ seat, index, view, position }) {
-  const isTurn = view.turn === index;
-  const passed = view.passes.includes(index);
-  const finishedPos = view.finishOrder.indexOf(index);
-  const backs = Math.min(seat.count, 12);
-  return (
-    <div className={`culo-opp culo-opp--${position} ${isTurn ? 'is-turn' : ''}`}>
-      <div className="culo-opp__fan" aria-hidden="true">
-        {Array.from({ length: backs }, (_, i) => (
-          <CardBack key={i} className="culo-opp__back" style={{ '--k': i - (backs - 1) / 2 }} />
-        ))}
-      </div>
-      <div className="culo-opp__info">
-        <span className="culo-opp__name">{seat.name}{seat.kind === 'bot' ? ' 🤖' : ''}</span>
-        <span className="culo-opp__meta">
-          {seat.count} cartas
-          {seat.role && <b className={`culo-role culo-role--${seat.role}`}>{ROLE_LABELS[seat.role]}</b>}
-          {passed && <i>pasa</i>}
-          {finishedPos >= 0 && view.phase === 'playing' && <i>¡fuera!</i>}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 export default function CuloTable({ gameId }) {
-  const { identity, view, cards, error, notFound, act, join } = useCuloGame(gameId);
+  const { view, cards, error, notFound, act, join } = useCuloGame(gameId);
   const [selected, setSelected] = useState([]);
-  const [focus, setFocus] = useState(null);
+  const [pending, setPending] = useState([]);
+  const [zoom, setZoom] = useState(null);
+  const [inspect, setInspect] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [trick, setTrick] = useState([]);
+  const [clearing, setClearing] = useState(false);
   const dropRef = useRef(null);
   const transition = useCroquetaTransition();
+  const { flyers, launch } = useFlyers();
 
   const you = view && view.you >= 0 ? view.you : -1;
   const me = you >= 0 ? view.seats[you] : null;
-  const hand = me?.hand || [];
+  const serverHand = me?.hand || [];
+  const hand = serverHand.filter(id => !pending.includes(id));
   const myExchange = view?.phase === 'exchange' ? view.exchange.find(e => e.from === you && !e.done) : null;
   const myTurn = view?.phase === 'playing' && view.turn === you;
 
-  // Limpiar selección de cartas que ya no están en la mano
+  // Las cartas jugadas dejan de estar "pendientes" cuando el servidor las quita
+  useEffect(() => {
+    setPending(p => (p.length ? p.filter(id => serverHand.includes(id)) : p));
+  }, [serverHand.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setSelected(sel => sel.filter(id => hand.includes(id)));
   }, [hand.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Al empezar en el lobby, abrir el panel de invitar
+  // Pila de la baza (cliente): se acumulan jugadas y se barre al limpiar
+  const lastAt = view?.lastPlay?.at;
   useEffect(() => {
-    if (view?.phase === 'lobby' && you === view.host) setShowShare(true);
-  }, [view?.phase, you, view?.host]);
+    if (!view) return undefined;
+    if (view.lastPlay) {
+      setClearing(false);
+      setTrick(t => (t.some(p => p.at === view.lastPlay.at) ? t : [...t, {
+        ...view.lastPlay,
+        rot: Math.random() * 24 - 12,
+        dx: Math.random() * 20 - 10,
+        dy: Math.random() * 12 - 6,
+      }].slice(-4)));
+    } else if (trick.length) {
+      setClearing(true);
+      const t = setTimeout(() => { setTrick([]); setClearing(false); }, 650);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [lastAt, view?.round]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Estado de cada rival desde que empezó la baza actual
+  const log = view?.log || [];
+  const trickStart = useMemo(() => {
+    for (let i = log.length - 1; i >= 0; i--) {
+      if (log[i].kind === 'clear') return log[i].t;
+    }
+    return 0;
+  }, [log]);
+  const seatStatus = useSeatStatus(log, trickStart);
+
+  const hypothetical = (ids) => validatePlay(
+    { ...view, seats: view.seats.map((s, i) => ({ hand: i === you ? serverHand : [] })) }, you, ids
+  );
 
   const toggle = (id) => {
-    setFocus(id);
+    if (!myTurn && !myExchange) { setZoom(id); return; }
     setSelected((sel) => {
       if (sel.includes(id)) return sel.filter(x => x !== id);
       if (myExchange) return sel.length >= myExchange.count ? [...sel.slice(1), id] : [...sel, id];
-      // Para jugar: solo cartas del mismo número
       const same = sel.filter(x => rankOf(x) === rankOf(id));
       return [...same, id].slice(-4);
     });
@@ -104,17 +135,21 @@ export default function CuloTable({ gameId }) {
 
   const playError = useMemo(() => {
     if (!view || !myTurn || selected.length === 0) return null;
-    // validatePlay necesita el estado completo; basta con la vista para esto
-    return validatePlay({ ...view, seats: view.seats.map((s, i) => ({ hand: i === you ? hand : [] })) }, you, selected);
-  }, [view, myTurn, selected, hand, you]);
+    return hypothetical(selected);
+  }, [view, myTurn, selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const play = async (ids = selected) => {
     if (myExchange) {
-      if (ids.length === myExchange.count && await act({ type: 'give', cards: ids })) setSelected([]);
+      if (ids.length !== myExchange.count) return;
+      setPending(ids);
+      if (await act({ type: 'give', cards: ids })) setSelected([]); else setPending([]);
       return;
     }
-    if (!myTurn) return;
-    if (await act({ type: 'play', cards: ids })) setSelected([]);
+    if (!myTurn || hypothetical(ids)) return;
+    launch(ids, dropRef.current, (id) => <CardFace id={id} card={cards[id]} />);
+    setPending(ids);
+    setSelected([]);
+    if (!(await act({ type: 'play', cards: ids }))) setPending([]);
   };
 
   const goHome = (e) => {
@@ -125,138 +160,234 @@ export default function CuloTable({ gameId }) {
 
   if (notFound) {
     return (
-      <main className="culo-page culo-page--center">
-        <p className="culo-join__title">Esta partida no existe (o se ha borrado).</p>
-        <Link className="culo-btn culo-btn--primary" href="/el-culo">Montar otra</Link>
+      <main className="tbl tbl--culo tbl--center" style={{ '--accent': section.accent }}>
+        <div className="tbl__bg" aria-hidden="true" />
+        <div className="tbl-join">
+          <p className="tbl-join__title">Esta partida ya no existe.</p>
+          <Link className="gbtn gbtn--primary gbtn--block" href="/el-culo">Montar otra</Link>
+        </div>
       </main>
     );
   }
-
   if (!view) {
-    return <main className="culo-page culo-page--center"><p className="culo-muted">Barajando…</p></main>;
-  }
-
-  if (you < 0) {
-    const full = !view.seats.some(s => s.kind === 'bot');
     return (
-      <main className="culo-page culo-page--center">
-        <JoinForm onJoin={join} full={full} />
+      <main className="tbl tbl--culo tbl--center" style={{ '--accent': section.accent }}>
+        <div className="tbl__bg" aria-hidden="true" />
+        <GameLoader label="Barajando…" accent={section.accent} seed={section.seed} />
+      </main>
+    );
+  }
+  if (you < 0) {
+    return (
+      <main className="tbl tbl--culo tbl--center" style={{ '--accent': section.accent }}>
+        <div className="tbl__bg" aria-hidden="true" />
+        <JoinForm onJoin={join} full={!view.seats.some(s => s.kind === 'bot')} />
       </main>
     );
   }
 
-  // Rivales relativos a ti: izquierda, enfrente, derecha
-  const positions = ['left', 'top', 'right'];
   const opponents = [1, 2, 3].map(k => (you + k) % SEAT_COUNT);
+  const positions = seatLayout(opponents.length);
+  const posOf = (seat) => {
+    const k = opponents.indexOf(seat);
+    return k >= 0 ? positions[k] : { fx: 0, fy: 1.6 };
+  };
   const lastPlay = view.lastPlay;
-  const turnName = view.turn !== null ? view.seats[view.turn]?.name : null;
-  const focusId = focus && hand.includes(focus) ? focus : selected[selected.length - 1];
+  const turnSeat = view.turn;
+  const lastLabel = lastPlay ? `${lastPlay.count > 1 ? `${lastPlay.count} × ` : ''}${numberLabel(parseCard(lastPlay.cards[0]).number)}` : '';
 
-  let status = '';
-  if (view.phase === 'lobby') status = you === view.host ? 'Invita a quien quieras y empieza. Los huecos los ocupan bots.' : 'Esperando a que el anfitrión empiece…';
-  else if (view.phase === 'exchange') status = myExchange ? `Elige ${myExchange.count} carta(s) para dar a ${view.seats[myExchange.to].name}` : 'Intercambio de cartas…';
-  else if (view.phase === 'playing') status = myTurn ? (lastPlay ? `Tu turno: supera con ${lastPlay.count} carta(s) o pasa` : 'Sales tú: echa lo que quieras') : `Turno de ${turnName}`;
-  else if (view.phase === 'roundEnd') status = 'Fin de la mano';
+  let banner = { big: false, title: '', hint: '' };
+  if (view.phase === 'lobby') {
+    banner = you === view.host
+      ? { title: 'La mesa está lista', hint: 'Invita a quien quieras; los huecos los juegan bots' }
+      : { title: 'Esperando a que reparta el anfitrión…' };
+  } else if (view.phase === 'exchange') {
+    banner = myExchange
+      ? { big: true, title: `Dale ${myExchange.count} carta${myExchange.count > 1 ? 's' : ''}`, hint: `a ${shortName(view.seats[myExchange.to].name)} (${ROLE_LABELS[view.seats[myExchange.to].role]}) · tócalas y pulsa «Dar»` }
+      : { title: 'Intercambio de cartas…', hint: 'El Culo da sus mejores cartas al Presi' };
+  } else if (view.phase === 'playing') {
+    banner = myTurn
+      ? { big: true, title: 'Tu turno', hint: lastPlay ? `Supera ${lastLabel} con ${lastPlay.count} carta${lastPlay.count > 1 ? 's' : ''} igual o más alta — o pasa` : 'Sales tú: echa lo que quieras' }
+      : { title: `Le toca a ${shortName(view.seats[turnSeat]?.name)}`, hint: lastPlay ? `Hay que superar ${lastLabel}` : 'Sale con lo que quiera' };
+  }
+
+  const canAct = (myTurn && selected.length > 0 && !playError) || (myExchange && selected.length === myExchange.count);
+  const feed = log.slice(-3);
 
   return (
-    <main className="culo-page" style={{ '--accent': section.accent }}>
-      <div className="c26-backdrop" aria-hidden="true" />
+    <main className="tbl tbl--culo" style={{ '--accent': section.accent }}>
+      <div className="tbl__bg" aria-hidden="true" />
 
-      <header className="culo-top">
-        <Link href="/" className="c26-pill" onClick={goHome}><span aria-hidden="true">←</span> Croquetas 26</Link>
-        <div className="culo-top__title">
-          <span>El Culo</span>
-          <small>Mano {Math.max(1, view.round)} · {me.role ? ROLE_LABELS[me.role] : 'sin cargo'}</small>
+      <header className="tbl__hud">
+        <IconButton as={Link} href="/" label="Volver a Croquetas 26" onClick={goHome}>{Icons.back}</IconButton>
+        <div className="tbl__title">
+          <strong>El Culo</strong>
+          <span>Mano {Math.max(1, view.round)}{me.role ? ` · eres ${ROLE_EMOJI[me.role]} ${ROLE_LABELS[me.role]}` : ''}</span>
         </div>
-        <button type="button" className="c26-pill" onClick={() => setShowShare(s => !s)}><span className="culo-hide-sm">Invitar · </span>QR</button>
+        <IconButton label="Invitar con QR" onClick={() => setShowShare(true)}>{Icons.qr}</IconButton>
       </header>
 
-      {opponents.map((idx, k) => (
-        <Opponent key={idx} seat={view.seats[idx]} index={idx} view={view} position={positions[k]} />
-      ))}
+      <div className="tbl__table" aria-hidden="true"><div className="tbl__felt" /></div>
 
-      <section ref={dropRef} className={`culo-table ${myTurn ? 'is-droppable' : ''}`} aria-label="Mesa">
-        {lastPlay ? (
-          <div className={`culo-pile ${lastPlay.salto ? 'is-salto' : ''}`} key={lastPlay.at}>
-            {lastPlay.cards.map((id, i) => (
-              <div key={id} className="culo-pile__card" style={{ '--k': i - (lastPlay.cards.length - 1) / 2 }}>
-                <CardFace id={id} card={cards[id]} />
+      <div className="tbl-seats">
+        {opponents.map((idx, k) => {
+          const s = view.seats[idx];
+          const backs = Math.min(s.count, 10);
+          const st = statusOf(seatStatus[idx]);
+          return (
+            <Seat
+              key={idx}
+              seat={s}
+              index={idx}
+              pos={positions[k]}
+              active={turnSeat === idx || (view.phase === 'exchange' && view.exchange.some(e => e.from === idx && !e.done))}
+              thinking={turnSeat === idx && s.kind === 'bot'}
+              status={view.phase === 'playing' ? st : null}
+              bubble={lastPlay?.salto && lastPlay.seat === idx ? '¡Salto!' : null}
+              badge={s.role ? ROLE_EMOJI[s.role] : null}
+            >
+              <div className="tbl-fan">
+                {Array.from({ length: backs }, (_, i) => (
+                  <CardBack key={i} className="tbl-fan__card" style={{ '--k': i - (backs - 1) / 2 }} />
+                ))}
+                <span className="tbl-fan__count">{s.count}</span>
               </div>
-            ))}
-            <span className="culo-pile__who">{view.seats[lastPlay.seat].name}{lastPlay.salto ? ' · ¡SALTO!' : ''}</span>
-          </div>
-        ) : (
-          <p className="culo-table__empty">{view.phase === 'playing' ? 'Mesa limpia' : ' '}</p>
-        )}
-        {myTurn && <p className="culo-table__drop">Arrastra aquí tus cartas</p>}
-      </section>
-
-      <div className="culo-status" role="status" aria-live="polite">
-        <span className={myTurn || myExchange ? 'is-you' : ''}>{status}</span>
-        {error && <span className="culo-status__error">{error}</span>}
+            </Seat>
+          );
+        })}
       </div>
 
-      {focusId && cards[focusId] && (
-        <aside className="culo-preview" aria-live="polite">
-          <CardFace id={focusId} card={cards[focusId]} />
-        </aside>
-      )}
-
-      <div className="culo-controls">
-        {view.phase === 'lobby' && you === view.host && (
-          <button className="culo-btn culo-btn--primary" onClick={() => act({ type: 'start' })}>Repartir</button>
+      <section ref={dropRef} className={`tbl-center ${myTurn ? 'is-ready' : ''}`} aria-label="Mesa">
+        {view.phase === 'lobby' ? (
+          <div className="tbl-lobbybar">
+            <button type="button" className="gbtn gbtn--ghost" onClick={() => setShowShare(true)}>
+              <span className="gbtn__icon">{Icons.qr}</span>Invitar
+            </button>
+            {you === view.host && (
+              <button type="button" className="gbtn gbtn--primary gbtn--xl" onClick={() => act({ type: 'start' })}>
+                <span className="gbtn__icon">{Icons.deal}</span>Repartir
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className={`tbl-pile ${clearing ? 'is-clearing' : ''}`}>
+            {trick.map((p, k) => {
+              const o = posOf(p.seat);
+              const top = k === trick.length - 1;
+              const depth = trick.length - 1 - k;
+              return (
+                <div
+                  key={p.at}
+                  className={`tbl-pile__play ${top ? 'is-top' : ''} ${p.seat === you ? 'is-mine' : ''}`}
+                  style={{
+                    '--rot': `${top ? p.rot * 0.2 : p.rot}deg`,
+                    '--dx': `${top ? 0 : p.dx}px`,
+                    '--dy': `${top ? 0 : p.dy - 8 * depth}px`,
+                    '--fx': o.fx,
+                    '--fy': o.fy,
+                    zIndex: k,
+                  }}
+                >
+                  {p.cards.map((id, j) => (
+                    <div key={id} className="tbl-pile__card" style={{ '--j': j - (p.cards.length - 1) / 2 }}>
+                      <CardFace id={id} card={cards[id]} compact={!top} />
+                    </div>
+                  ))}
+                  {top && <span className="tbl-pile__who" style={{ '--c': avatarColor(p.seat) }}>{p.seat === you ? 'Tú' : shortName(view.seats[p.seat]?.name)}</span>}
+                </div>
+              );
+            })}
+            {!trick.length && view.phase === 'playing' && <span className="tbl-pile__empty">Mesa limpia</span>}
+          </div>
         )}
+        {lastPlay?.salto && <span className="tbl-flash" key={`salto-${lastPlay.at}`}>¡SALTO!</span>}
+        {view.phase !== 'lobby' && <Feed items={feed} seatColor={avatarColor} />}
+      </section>
+
+      <Banner {...banner} />
+
+      <div className="tbl__actions">
+        {error && <span className="tbl-error" role="alert">{error}</span>}
+        <button type="button" className="gbtn gbtn--round" onClick={() => setInspect(true)} aria-label="Ver mi mano en grande" title="Ver mi mano">
+          <span className="gbtn__icon">{Icons.cards}</span>
+        </button>
         {view.phase === 'playing' && (
           <>
-            <button className="culo-btn" disabled={!myTurn || !lastPlay} onClick={() => act({ type: 'pass' })}>Paso</button>
-            <button className="culo-btn culo-btn--primary" disabled={!myTurn || !selected.length || !!playError} onClick={() => play()} title={playError || ''}>
-              Echar {selected.length > 1 ? `(${selected.length})` : ''}
+            <button type="button" className="gbtn gbtn--ghost" disabled={!myTurn || !lastPlay} onClick={() => act({ type: 'pass' })}>
+              <span className="gbtn__icon">{Icons.pass}</span>Paso
+            </button>
+            <button type="button" className="gbtn gbtn--primary" disabled={!canAct} onClick={() => play()}>
+              <span className="gbtn__icon">{Icons.play}</span>
+              {selected.length ? `Echar${selected.length > 1 ? ` ${selected.length}` : ''}` : 'Echar'}
             </button>
           </>
         )}
         {myExchange && (
-          <button className="culo-btn culo-btn--primary" disabled={selected.length !== myExchange.count} onClick={() => play()}>
-            Dar {selected.length}/{myExchange.count}
+          <button type="button" className="gbtn gbtn--primary" disabled={!canAct} onClick={() => play()}>
+            <span className="gbtn__icon">{Icons.play}</span>Dar {selected.length}/{myExchange.count}
           </button>
         )}
       </div>
+
+      <Flyers flyers={flyers} />
 
       <Hand
         hand={hand}
         cards={cards}
         selected={selected}
         onToggle={toggle}
-        onFocusCard={setFocus}
+        onZoom={setZoom}
+        dealKey={view.phase === 'lobby' ? null : `r${view.round}`}
         dropZoneRef={dropRef}
         disabled={!myTurn && !myExchange}
         onDropOnTable={(ids) => play(ids)}
       />
 
       {view.phase === 'roundEnd' && (
-        <div className="culo-overlay">
-          <div className="culo-ranking">
-            <p className="culo-ranking__title">Fin de la mano {view.round}</p>
-            <ol>
-              {view.finishOrder.map((idx) => (
-                <li key={idx} className={`culo-role--${view.seats[idx].role}`}>
-                  <b>{ROLE_LABELS[view.seats[idx].role]}</b> {view.seats[idx].name}{idx === you ? ' (tú)' : ''}
-                </li>
-              ))}
-            </ol>
-            <button className="culo-btn culo-btn--primary" onClick={() => act({ type: 'start' })}>Siguiente mano</button>
+        <div className="tbl-overlay">
+          <Confetti />
+          <div className="tbl-podium">
+            <p className="tbl-podium__title">Fin de la mano {view.round}</p>
+            <div className="tbl-podium__steps">
+              {[1, 0, 2, 3].map((pos) => {
+                const idx = view.finishOrder[pos];
+                if (idx === undefined) return null;
+                const s = view.seats[idx];
+                return (
+                  <div key={idx} className={`tbl-podium__step pos-${pos}`} style={{ '--d': `${pos * 0.25}s` }}>
+                    <span className="tbl-podium__emoji">{ROLE_EMOJI[s.role]}</span>
+                    <span className="tbl-podium__name">{shortName(s.name)}{idx === you ? ' (tú)' : ''}</span>
+                    <span className="tbl-podium__role">{ROLE_LABELS[s.role]}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <button type="button" className="gbtn gbtn--primary gbtn--xl" onClick={() => act({ type: 'start' })}>
+              <span className="gbtn__icon">{Icons.deal}</span>Siguiente mano
+            </button>
           </div>
         </div>
       )}
 
+      {inspect && (
+        <HandInspector
+          hand={hand}
+          selected={selected}
+          onToggle={myTurn || myExchange ? toggle : undefined}
+          onClose={() => setInspect(false)}
+          render={(id) => <CardFace id={id} card={cards[id]} />}
+        />
+      )}
+
+      {zoom && cards[zoom] && (
+        <ZoomCard onClose={() => setZoom(null)}><CardFace id={zoom} card={cards[zoom]} /></ZoomCard>
+      )}
+
       {showShare && (
-        <div className="culo-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowShare(false); }}>
+        <div className="tbl-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowShare(false); }}>
           <SharePanel gameId={gameId} onClose={() => setShowShare(false)} />
         </div>
       )}
-
-      <ol className="culo-log" aria-label="Historial">
-        {view.log.slice(-4).map((l) => <li key={l.t + l.text}>{l.text}</li>)}
-      </ol>
     </main>
   );
 }

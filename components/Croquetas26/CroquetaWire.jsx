@@ -280,10 +280,14 @@ const CroquetaWire = forwardRef(function CroquetaWire({
       if (now < wheelLockUntil) { e.preventDefault(); return; }
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       // Pellizco de trackpad llega como wheel + ctrlKey, mucho más sensible
-      const delta = e.deltaY * unit * (e.ctrlKey ? 4 : 1);
-      const towards = zoomDirection === 'in' ? -delta : delta;
-      // Rueda en la dirección contraria y sin progreso: dejar el scroll normal
-      if (wheelAcc <= 0 && towards <= 0 && !e.ctrlKey) return;
+      const delta = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit;
+      // Pellizco de trackpad (wheel + ctrlKey): respeta el sentido (abrir = entrar).
+      // Rueda normal: cualquier sentido cuenta como "meterse" en la croqueta
+      // (cada persona tiene la rueda/trackpad configurado al revés).
+      const towards = e.ctrlKey
+        ? (zoomDirection === 'in' ? -delta : delta) * 4
+        : Math.abs(delta);
+      if (towards <= 0 && wheelAcc <= 0) return;
       e.preventDefault();
       wheelAcc = Math.max(0, Math.min(1, wheelAcc + towards / WHEEL_RANGE));
       callbacks.current.onZoomProgress?.(wheelAcc);
@@ -313,12 +317,15 @@ const CroquetaWire = forwardRef(function CroquetaWire({
       if (e.key === 'ArrowDown') { s.velPitch += step; touch(); e.preventDefault(); }
     };
     const focusTarget = canvas.closest('a, button, [tabindex]') || canvas;
+    // La rueda se escucha en el contenedor: durante la vista previa el canvas
+    // queda tapado por la capa de transición y no debe perder el gesto.
+    const wheelTarget = canvas.parentElement || canvas;
 
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerup', endPointer);
     window.addEventListener('pointercancel', endPointer);
-    canvas.addEventListener('wheel', onWheel, { passive: false });
+    wheelTarget.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('gesturestart', onGesture);
     focusTarget.addEventListener('keydown', onKeyDown);
 
@@ -329,7 +336,7 @@ const CroquetaWire = forwardRef(function CroquetaWire({
       window.removeEventListener('pointerup', endPointer);
       window.removeEventListener('pointercancel', endPointer);
       window.removeEventListener('pointerdown', onWindowPointerDown, true);
-      canvas.removeEventListener('wheel', onWheel);
+      wheelTarget.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('gesturestart', onGesture);
       focusTarget.removeEventListener('keydown', onKeyDown);
     };

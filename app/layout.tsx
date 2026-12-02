@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from 'next';
-import { Bricolage_Grotesque, JetBrains_Mono } from 'next/font/google';
+import { Bricolage_Grotesque, JetBrains_Mono, Fraunces } from 'next/font/google';
 import './globals.css';
 
 const display = Bricolage_Grotesque({
   subsets: ['latin'],
   variable: '--font-display',
+  display: 'swap',
+});
+
+const serif = Fraunces({
+  subsets: ['latin'],
+  variable: '--font-serif',
   display: 'swap',
 });
 
@@ -36,7 +42,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" className={`${display.variable} ${mono.variable}`}>
+    <html lang="es" className={`${display.variable} ${mono.variable} ${serif.variable}`}>
       <body>{children}</body>
     </html>
   );

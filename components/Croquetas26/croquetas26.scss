@@ -323,7 +323,8 @@ body {
   -webkit-user-drag: none;
   user-select: none;
 
-  &.is-hidden { visibility: hidden; }
+  // opacity (no visibility): un elemento con visibility:hidden deja de recibir eventos
+  &.is-hidden { opacity: 0; }
 }
 
 // --- Pistas según dispositivo ---------------------------------------------------

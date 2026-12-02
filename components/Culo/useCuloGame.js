@@ -3,17 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const POLL_MS = 700;
-const storageKey = (id) => `culo:${id}`;
 
-export const loadIdentity = (id) => {
-  try { return JSON.parse(localStorage.getItem(storageKey(id)) || 'null'); } catch { return null; }
+export const loadIdentity = (id, prefix = 'culo') => {
+  try { return JSON.parse(localStorage.getItem(`${prefix}:${id}`) || 'null'); } catch { return null; }
 };
-export const saveIdentity = (id, identity) => {
-  try { localStorage.setItem(storageKey(id), JSON.stringify(identity)); } catch {}
+export const saveIdentity = (id, identity, prefix = 'culo') => {
+  try { localStorage.setItem(`${prefix}:${id}`, JSON.stringify(identity)); } catch {}
 };
 
-/** Estado de la partida en directo (sondeo con versión) + acciones. */
-export function useCuloGame(gameId) {
+/**
+ * Estado de una partida en directo (sondeo por versión) + acciones.
+ * Genérico para los juegos de Croquetas 26: api = '/api/culo' | '/api/cah'.
+ */
+export function useGameSync(gameId, { api, prefix }) {
   const [identity, setIdentity] = useState(null);
   const [view, setView] = useState(null);
   const [error, setError] = useState(null);
@@ -21,13 +23,13 @@ export function useCuloGame(gameId) {
   const [cards, setCards] = useState({});
   const versionRef = useRef(-1);
 
-  useEffect(() => { setIdentity(loadIdentity(gameId)); }, [gameId]);
+  useEffect(() => { setIdentity(loadIdentity(gameId, prefix)); }, [gameId, prefix]);
 
   useEffect(() => {
-    fetch('/api/culo/cards').then(r => r.json()).then(({ cards: list }) => {
+    fetch(`${api}/cards`).then(r => r.json()).then(({ cards: list }) => {
       setCards(Object.fromEntries((list || []).map(c => [c.id, c])));
     }).catch(() => {});
-  }, []);
+  }, [api]);
 
   const applyView = useCallback((v) => {
     if (!v) return;
@@ -35,7 +37,6 @@ export function useCuloGame(gameId) {
     setView(v);
   }, []);
 
-  // Sondeo: se pausa con la pestaña oculta
   useEffect(() => {
     let timer = 0;
     let stopped = false;
@@ -45,7 +46,7 @@ export function useCuloGame(gameId) {
         try {
           const qs = new URLSearchParams({ since: String(versionRef.current) });
           if (identity?.token) qs.set('token', identity.token);
-          const res = await fetch(`/api/culo/games/${gameId}?${qs}`, { cache: 'no-store' });
+          const res = await fetch(`${api}/games/${gameId}?${qs}`, { cache: 'no-store' });
           if (res.status === 404) { setNotFound(true); return; }
           const data = await res.json();
           if (data.view) applyView(data.view);
@@ -55,13 +56,13 @@ export function useCuloGame(gameId) {
     };
     tick();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [gameId, identity, applyView]);
+  }, [api, gameId, identity, applyView]);
 
   const act = useCallback(async (action) => {
-    if (!identity?.token) return;
+    if (!identity?.token) return false;
     setError(null);
     try {
-      const res = await fetch(`/api/culo/games/${gameId}`, {
+      const res = await fetch(`${api}/games/${gameId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: identity.token, action }),
@@ -75,10 +76,10 @@ export function useCuloGame(gameId) {
       setTimeout(() => setError(null), 2600);
       return false;
     }
-  }, [gameId, identity, applyView]);
+  }, [api, gameId, identity, applyView]);
 
   const join = useCallback(async (name) => {
-    const res = await fetch(`/api/culo/games/${gameId}`, {
+    const res = await fetch(`${api}/games/${gameId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ join: { name } }),
@@ -86,10 +87,12 @@ export function useCuloGame(gameId) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'No se pudo entrar');
     const id = { token: data.token, seat: data.seat, name };
-    saveIdentity(gameId, id);
+    saveIdentity(gameId, id, prefix);
     setIdentity(id);
     applyView(data.view);
-  }, [gameId, applyView]);
+  }, [api, gameId, prefix, applyView]);
 
   return { identity, view, cards, error, notFound, act, join };
 }
+
+export const useCuloGame = (gameId) => useGameSync(gameId, { api: '/api/culo', prefix: 'culo' });

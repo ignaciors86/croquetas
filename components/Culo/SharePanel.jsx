@@ -3,13 +3,13 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 
-export default function SharePanel({ gameId, onClose }) {
+export default function SharePanel({ gameId, onClose, path = '/el-culo', title = 'El Culo · Croquetas 26' }) {
   const [url, setUrl] = useState('');
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const link = `${window.location.origin}/el-culo/${gameId}`;
+    const link = `${window.location.origin}${path}/${gameId}`;
     setUrl(link);
     QRCode.toDataURL(link, {
       margin: 1,
@@ -17,7 +17,7 @@ export default function SharePanel({ gameId, onClose }) {
       errorCorrectionLevel: 'M',
       color: { dark: '#05070d', light: '#ffffff' },
     }).then(setQr).catch(() => setQr(''));
-  }, [gameId]);
+  }, [gameId, path]);
 
   const copy = async () => {
     try {
@@ -39,7 +39,7 @@ export default function SharePanel({ gameId, onClose }) {
   };
 
   const share = async () => {
-    try { await navigator.share({ title: 'El Culo · Croquetas 26', text: 'Siéntate a jugar al Culo', url }); } catch {}
+    try { await navigator.share({ title, text: 'Siéntate a jugar', url }); } catch {}
   };
 
   return (
@@ -48,16 +48,16 @@ export default function SharePanel({ gameId, onClose }) {
       <div className="culo-share__qr">
         {qr ? <img src={qr} alt={`Código QR para unirse: ${url}`} /> : <span>Generando QR…</span>}
       </div>
-      <p className="culo-share__hint">Escanéalo con el móvil o comparte el enlace. Ocupa el sitio de un bot.</p>
+      <p className="culo-share__hint">Escanéalo con el móvil o comparte el enlace. Quien entre ocupa el sitio de un bot.</p>
       <div className="culo-share__link">
         <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Enlace de la partida" />
-        <button type="button" className="c26-pill" onClick={copy}>{copied ? '¡Copiado!' : 'Copiar'}</button>
+        <button type="button" className="gbtn gbtn--primary gbtn--sm" onClick={copy}>{copied ? '¡Copiado!' : 'Copiar'}</button>
       </div>
       <div className="culo-share__actions">
         {typeof navigator !== 'undefined' && navigator.share && (
-          <button type="button" className="c26-pill" onClick={share}>Compartir…</button>
+          <button type="button" className="gbtn gbtn--ghost gbtn--sm" onClick={share}>Compartir…</button>
         )}
-        {onClose && <button type="button" className="c26-pill" onClick={onClose}>Cerrar</button>}
+        {onClose && <button type="button" className="gbtn gbtn--ghost gbtn--sm" onClick={onClose}>Cerrar</button>}
       </div>
     </div>
   );

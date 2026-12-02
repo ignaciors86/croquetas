@@ -1,0 +1,265 @@
+// =============================================================================
+// Cartas contra la Humanidad · Croquetas 26 (reutiliza la base de culo.scss)
+// =============================================================================
+
+$mono: var(--font-mono), ui-monospace, monospace;
+
+.cah-page {
+  --card-w: 150px;
+  grid-template-columns: 1fr;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas:
+    'top'
+    'players'
+    'table'
+    'status'
+    'controls'
+    'hand';
+
+  @media (max-width: 720px) {
+    --card-w: 104px;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'top'
+      'players'
+      'table'
+      'status'
+      'controls'
+      'hand';
+  }
+}
+
+.cah-players {
+  grid-area: players;
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+  list-style: none;
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 13px;
+    transition: border-color 0.2s ease, background 0.2s ease;
+
+    &.is-you { border-color: rgba(255, 255, 255, 0.4); }
+    &.is-czar { border-color: var(--accent); background: rgba(255, 176, 32, 0.1); }
+    &.is-done .cah-players__score::after { content: ' ✓'; color: #3dffa8; }
+  }
+
+  &__score {
+    font: 700 12px $mono;
+    color: var(--accent);
+  }
+}
+
+.cah-table {
+  grid-area: table;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 3vw, 40px);
+  min-height: 0;
+  padding: 8px;
+  border-radius: 24px;
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+  transition: border-color 0.3s ease;
+  overflow: auto;
+
+  &.is-droppable { border-color: var(--accent); }
+
+  &__black {
+    flex: 0 0 auto;
+    width: clamp(170px, 22vw, 260px);
+  }
+
+  @media (max-width: 720px) {
+    flex-direction: column;
+    justify-content: flex-start;
+    &__black { width: min(70vw, 240px); }
+  }
+}
+
+.cah-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 760px;
+}
+
+.cah-answer {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+  border-radius: 12px;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease;
+  animation: cah-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--k, 0) * 60ms);
+
+  .cah-card { width: calc(var(--card-w) * 0.82); }
+
+  &:not(:disabled) { cursor: pointer; }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:disabled):hover { transform: translateY(-6px); }
+  }
+
+  &.is-picked { transform: translateY(-8px); box-shadow: 0 0 0 3px var(--accent), 0 0 30px -4px var(--accent); }
+  &.is-winner { transform: scale(1.06); box-shadow: 0 0 0 3px #ffd23f, 0 0 40px -6px #ffd23f; }
+
+  &__who {
+    position: absolute;
+    left: 50%;
+    bottom: -20px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font: 11px $mono;
+    color: rgba(233, 238, 247, 0.7);
+  }
+}
+
+@keyframes cah-in {
+  from { opacity: 0; transform: translateY(20px) rotate(-3deg); }
+}
+
+// --- Carta ---------------------------------------------------------------------
+
+.cah-card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border-radius: 8%/5.7%;
+  padding: 9% 9% 7%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  container-type: inline-size;
+  text-align: left;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+
+  &--white {
+    background: #f6f3ec;
+    color: #121212;
+  }
+
+  &--black {
+    background: #0e0e10;
+    color: #f6f3ec;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  &--back {
+    background:
+      repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.06) 0 4px, transparent 4px 10px),
+      #f6f3ec;
+    &::after {
+      content: 'C·C·H';
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font: 800 14cqw/1 var(--font-display), system-ui, sans-serif;
+      color: rgba(0, 0, 0, 0.5);
+    }
+  }
+
+  &__text {
+    font: 700 9.5cqw/1.18 var(--font-display), system-ui, sans-serif;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+
+  &--black &__text { font-size: 10.5cqw; }
+
+  &__foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 4px;
+    font: 600 5.2cqw/1 $mono;
+    opacity: 0.65;
+  }
+
+  &__pick {
+    padding: 2px 5px;
+    border-radius: 3px;
+    background: #f6f3ec;
+    color: #0e0e10;
+    opacity: 1;
+  }
+
+  &__order {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--accent, #ffb020);
+    color: #05070d;
+    font: 800 12px/1 $mono;
+  }
+
+  &.is-compact {
+    padding: 8%;
+    .cah-card__text { font-size: 10.5cqw; }
+  }
+}
+
+.cah-sentence {
+  .is-filled {
+    color: var(--accent, #ffb020);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .is-blank { opacity: 0.6; }
+}
+
+.cah-target,
+.cah-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 13px $mono;
+  color: rgba(233, 238, 247, 0.7);
+
+  select {
+    min-height: 46px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(0, 0, 0, 0.4);
+    color: #e9eef7;
+    font: 15px var(--font-display), system-ui, sans-serif;
+  }
+}
+
+select.cah-select {
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.35);
+  color: #e9eef7;
+  font: 16px var(--font-display), system-ui, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cah-answer { animation: none; transition: none; }
+}

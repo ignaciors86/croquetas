@@ -16,9 +16,11 @@
       "slug": "cartas-contra-la-humanidad",
       "code": "CRQ·26/02",
       "title": "Cartas contra la Humanidad",
-      "subtitle": "Por cocinar",
+      "subtitle": "Edición 2026 · para gente horrible (pero de izquierdas)",
       "accent": "#ffb020",
-      "seed": 23
+      "seed": 23,
+      "kind": "game",
+      "href": "/cartas-contra-la-humanidad"
     },
     {
       "slug": "croqueta-03",

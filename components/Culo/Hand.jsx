@@ -2,21 +2,31 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import CardFace from './CardFace';
+import { useViewportHeight } from '@/components/Table/Table';
 
 const DRAG_SLOP = 8;
+const LONG_PRESS_MS = 420;
 
 /**
  * Mano en primera persona: abanico curvo de cartas juntas, como sujetadas
  * con las manos (el contenedor tiene perspectiva e inclinación).
  *  - Toque/clic: seleccionar/deseleccionar.
  *  - Arrastrar hacia la mesa: jugar la selección (o la carta arrastrada).
+ *  - Mantener pulsado: ampliar la carta (onZoom).
+ *  - Ratón encima: la carta sube y crece para poder leerla.
+ *  - dealKey: al cambiar, las cartas entran "repartidas" desde la mesa.
  */
-export default function Hand({ hand, cards, selected, onToggle, onDropOnTable, dropZoneRef, disabled, onFocusCard }) {
+export default function Hand({
+  hand, cards, selected, onToggle, onDropOnTable, dropZoneRef, disabled,
+  renderCard, labelFor, onZoom, dealKey, onDragState,
+}) {
   const wrapRef = useRef(null);
   const [width, setWidth] = useState(800);
   const [drag, setDrag] = useState(null); // { ids, dx, dy, overTable }
   const dragRef = useRef(null);
   const [hovered, setHovered] = useState(null);
+  const [dealing, setDealing] = useState(false);
+  const vh = useViewportHeight();
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -26,34 +36,48 @@ export default function Hand({ hand, cards, selected, onToggle, onDropOnTable, d
     return () => ro.disconnect();
   }, []);
 
+  // Animación de reparto cuando empieza una mano/ronda
+  useEffect(() => {
+    if (!dealKey) return;
+    setDealing(true);
+    const t = setTimeout(() => setDealing(false), 900 + hand.length * 70);
+    return () => clearTimeout(t);
+  }, [dealKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const n = hand.length;
-  const isSmall = width < 600;
-  const cardW = isSmall ? Math.min(92, width / 4.2) : 132;
-  // Radio del arco (pivote muy por debajo de la pantalla) y apertura máxima
-  const radius = isSmall ? width * 1.5 : Math.max(900, width * 1.1);
-  const maxArc = Math.min(width - cardW * (isSmall ? 1.5 : 0.9), (cardW * 0.62) * Math.max(1, n - 1));
-  const spread = n > 1 ? Math.min(maxArc / radius, 1.0) : 0; // radianes
+  const isSmall = width < 640;
+  // Tamaño según ancho Y alto disponibles: la mano ocupa como mucho ~22% del alto
+  const byHeight = (vh * 0.22) / 1.5 / 0.9;
+  const cardW = Math.round(isSmall
+    ? Math.max(64, Math.min(96, width / 4, byHeight))
+    : Math.max(84, Math.min(150, Math.max(110, width / 9), byHeight)));
+  const radius = isSmall ? width * 1.6 : Math.max(1000, width * 1.15);
+  const maxArc = Math.min(width - cardW * (isSmall ? 1.3 : 1), cardW * 0.62 * Math.max(1, n - 1));
+  const spread = n > 1 ? Math.min(maxArc / radius, 1.0) : 0;
 
   const layout = (i) => {
     const a = n > 1 ? -spread / 2 + (spread * i) / (n - 1) : 0;
-    return {
-      x: Math.sin(a) * radius,
-      y: radius - Math.cos(a) * radius,
-      rot: (a * 180) / Math.PI,
-    };
+    return { x: Math.sin(a) * radius, y: radius - Math.cos(a) * radius, rot: (a * 180) / Math.PI };
   };
 
   const isOverTable = (x, y) => {
     const r = dropZoneRef?.current?.getBoundingClientRect();
     if (!r) return false;
-    return x >= r.left - 20 && x <= r.right + 20 && y >= r.top - 20 && y <= r.bottom + 40;
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  };
+
+  const clearPress = () => {
+    clearTimeout(dragRef.current?.pressTimer);
   };
 
   const onPointerDown = (e, id) => {
-    if (disabled && !onToggle) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    dragRef.current = { id, startX: e.clientX, startY: e.clientY, moved: false };
+    const d = { id, startX: e.clientX, startY: e.clientY, moved: false, zoomed: false };
+    if (onZoom && e.pointerType !== 'mouse') {
+      d.pressTimer = setTimeout(() => { d.zoomed = true; onZoom(id); }, LONG_PRESS_MS);
+    }
+    dragRef.current = d;
   };
 
   const onPointerMove = (e) => {
@@ -62,62 +86,72 @@ export default function Hand({ hand, cards, selected, onToggle, onDropOnTable, d
     const dx = e.clientX - d.startX;
     const dy = e.clientY - d.startY;
     if (!d.moved && Math.hypot(dx, dy) > DRAG_SLOP) {
-      if (disabled) return;
+      clearPress();
+      if (disabled || d.zoomed) return;
       d.moved = true;
-      // Si se arrastra una carta no seleccionada, se arrastra solo esa
       d.ids = selected.includes(d.id) ? selected : [d.id];
+      onDragState?.(true);
     }
-    if (d.moved) {
-      setDrag({ ids: d.ids, dx, dy, overTable: isOverTable(e.clientX, e.clientY) });
-    }
+    if (d.moved) setDrag({ ids: d.ids, dx, dy, overTable: isOverTable(e.clientX, e.clientY) });
+  };
+
+  const endDrag = () => {
+    if (dragRef.current?.moved) onDragState?.(false);
+    clearPress();
+    dragRef.current = null;
+    setDrag(null);
   };
 
   const onPointerUp = (e) => {
     const d = dragRef.current;
-    dragRef.current = null;
     if (!d) return;
-    if (!d.moved) {
-      onToggle?.(d.id);
-    } else if (isOverTable(e.clientX, e.clientY)) {
-      onDropOnTable?.(d.ids);
-    }
-    setDrag(null);
+    clearPress();
+    if (!d.moved && !d.zoomed) onToggle?.(d.id);
+    else if (d.moved && isOverTable(e.clientX, e.clientY)) onDropOnTable?.(d.ids);
+    endDrag();
   };
 
   useEffect(() => {
-    const cancel = () => { dragRef.current = null; setDrag(null); };
-    window.addEventListener('blur', cancel);
-    return () => window.removeEventListener('blur', cancel);
-  }, []);
+    window.addEventListener('blur', endDrag);
+    return () => window.removeEventListener('blur', endDrag);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="culo-hand" ref={wrapRef} style={{ '--card-w': `${cardW}px` }}>
-      <div className="culo-hand__tilt">
+    <div className={`tbl-hand ${disabled ? 'is-disabled' : ''}`} ref={wrapRef} style={{ '--card-w': `${cardW}px` }}>
+      <div className="tbl-hand__tilt">
         {hand.map((id, i) => {
           const { x, y, rot } = layout(i);
           const isSel = selected.includes(id);
           const isDragged = drag?.ids.includes(id);
-          const lift = isDragged ? 0 : isSel ? -cardW * 0.32 : hovered === id ? -cardW * 0.16 : 0;
+          const isHover = hovered === id && !drag;
+          // El botón (zona de clic) no se mueve con el hover: solo sube la cara
+          // interior. Si no, la carta "huye" del ratón y el hover tiembla.
           const transform = isDragged
-            ? `translate(calc(-50% + ${x + drag.dx}px), ${y + drag.dy}px) rotate(${rot * 0.3}deg) scale(1.06)`
-            : `translate(calc(-50% + ${x}px), ${y + lift}px) rotate(${rot}deg)`;
+            ? `translate(calc(-50% + ${x + drag.dx}px), ${y + drag.dy}px) rotate(${rot * 0.2}deg) scale(${drag.overTable ? 0.9 : 1.06})`
+            : `translate(calc(-50% + ${x}px), ${y}px) rotate(${rot}deg)`;
+          let innerTransform = 'none';
+          if (!isDragged && isSel) innerTransform = `translateY(-${Math.round(cardW * 0.3)}px)`;
+          else if (!isDragged && isHover) innerTransform = `translateY(-${Math.round(cardW * 0.16)}px) scale(1.06)`;
           return (
             <button
               key={id}
               type="button"
-              className={`culo-hand__card ${isSel ? 'is-selected' : ''} ${isDragged ? 'is-dragging' : ''} ${drag?.overTable && isDragged ? 'is-over' : ''}`}
-              style={{ transform, zIndex: isDragged ? 100 + i : i }}
+              className={`tbl-hand__card ${isSel ? 'is-selected' : ''} ${isDragged ? 'is-dragging' : ''} ${drag?.overTable && isDragged ? 'is-over' : ''} ${dealing ? 'is-dealing' : ''}`}
+              data-card-id={id}
+              style={{ transform, zIndex: isDragged ? 200 + i : i, '--i': i }}
               onPointerDown={(e) => onPointerDown(e, id)}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              onPointerCancel={() => { dragRef.current = null; setDrag(null); }}
-              onPointerEnter={(e) => { if (e.pointerType === 'mouse') { setHovered(id); onFocusCard?.(id); } }}
+              onPointerCancel={endDrag}
+              onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHovered(id); }}
               onPointerLeave={() => setHovered(h => (h === id ? null : h))}
-              onFocus={() => onFocusCard?.(id)}
+              onContextMenu={(e) => { e.preventDefault(); onZoom?.(id); }}
               aria-pressed={isSel}
-              aria-label={`${cards[id]?.title || id}`}
+              aria-label={labelFor ? labelFor(id) : `${cards[id]?.title || id}`}
             >
-              <CardFace id={id} card={cards[id]} compact={isSmall} />
+              <span className="tbl-hand__inner" style={{ transform: innerTransform }}>
+                {renderCard ? renderCard(id, isSmall && !isHover) : <CardFace id={id} card={cards[id]} compact={isSmall && !isHover} />}
+              </span>
             </button>
           );
         })}

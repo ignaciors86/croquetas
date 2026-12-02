@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import CuloTable from '@/components/Culo/CuloTable';
 import '@/components/Culo/culo.scss';
+import '@/components/Table/table.scss';
 
 export const dynamic = 'force-dynamic';
 
