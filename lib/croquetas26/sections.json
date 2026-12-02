@@ -1,0 +1,51 @@
+{
+  "year": 26,
+  "nochevieja": "2027-01-01T00:00:00",
+  "sections": [
+    {
+      "slug": "el-culo",
+      "code": "CRQ·26/01",
+      "title": "El Culo",
+      "subtitle": "Juego de cartas · Presi, Vice, Viceculo y Culo",
+      "accent": "#ff4fa3",
+      "seed": 11,
+      "kind": "game",
+      "href": "/el-culo"
+    },
+    {
+      "slug": "cartas-contra-la-humanidad",
+      "code": "CRQ·26/02",
+      "title": "Cartas contra la Humanidad",
+      "subtitle": "Por cocinar",
+      "accent": "#ffb020",
+      "seed": 23
+    },
+    {
+      "slug": "croqueta-03",
+      "code": "CRQ·26/03",
+      "title": "Croqueta 03",
+      "subtitle": "Por cocinar",
+      "accent": "#3dffa8",
+      "seed": 37
+    },
+    {
+      "slug": "croqueta-04",
+      "code": "CRQ·26/04",
+      "title": "Croqueta 04",
+      "subtitle": "Por cocinar",
+      "accent": "#8f7bff",
+      "seed": 51
+    },
+    {
+      "slug": "croquetas-25",
+      "code": "CRQ·25",
+      "title": "Croquetas 25",
+      "subtitle": "Archivo · Nochevieja 2025",
+      "accent": "#00ffff",
+      "seed": 7,
+      "kind": "archive",
+      "href": "/croquetas-25",
+      "background": "#000000"
+    }
+  ]
+}

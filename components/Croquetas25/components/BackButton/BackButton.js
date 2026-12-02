@@ -54,7 +54,7 @@ const BackButton = ({ onBack, audioRef }) => {
     if (onBack) {
       onBack();
     }
-    router.push('/');
+    router.push('/croquetas-25');
   };
   
   return (

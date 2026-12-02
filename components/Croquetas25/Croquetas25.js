@@ -17,14 +17,17 @@ import { useGallery } from './components/Gallery/Gallery';
 
 const normalizeId = (id) => (id || '').toLowerCase().replace(/\s+/g, '-');
 
+// Las Croquetas 25 viven ahora en /croquetas-25 (la home es Croquetas 26)
+export const CROQUETAS25_BASE = '/croquetas-25';
+
 const getTrackIdFromUrl = () => {
-    if (typeof window === 'undefined') return null;
-    const pathname = window.location.pathname;
-    const match = pathname.match(/\/(?:nachitos-de-nochevieja\/)?([^\/]+)$/);
-  return match && match[1] && match[1] !== 'nachitos-de-nochevieja' ? match[1] : null;
+  if (typeof window === 'undefined') return null;
+  const pathname = window.location.pathname.slice(CROQUETAS25_BASE.length) || '/';
+  const match = pathname.match(/^\/(?:nachitos-de-nochevieja\/)?([^\/]+)\/?$/);
+  return match && match[1] && match[1] !== 'nachitos-de-nochevieja' ? decodeURIComponent(match[1]) : null;
 };
 
-const Croquetas25 = () => {
+const Croquetas25 = ({ menuOverlay = null }) => {
   const { tracks, isLoading: tracksLoading } = useTracks();
   const [selectedTrack, setSelectedTrack] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -46,7 +49,7 @@ const Croquetas25 = () => {
     // Desbloquear Web Audio dentro del gesto del usuario (imprescindible en iOS)
     unlockAudio();
     setSelectedTrack(track);
-    window.history.replaceState({}, '', `/${normalizeId(track.id || track.name)}`);
+    window.history.replaceState({}, '', `${CROQUETAS25_BASE}/${normalizeId(track.id || track.name)}`);
   };
 
   // Cuando se hace clic en una croqueta normal: establecer selectedTrack y empezar
@@ -74,7 +77,7 @@ const Croquetas25 = () => {
           onComplete: () => {
             setSelectedTrack(null);
           setIsPlaying(false);
-          window.history.replaceState({}, '', '/');
+          window.history.replaceState({}, '', CROQUETAS25_BASE);
           // Mostrar menú con fade in
             requestAnimationFrame(() => {
             if (introContainer) {
@@ -89,7 +92,7 @@ const Croquetas25 = () => {
       } else {
         setSelectedTrack(null);
       setIsPlaying(false);
-      window.history.replaceState({}, '', '/');
+      window.history.replaceState({}, '', CROQUETAS25_BASE);
     }
   };
   
@@ -130,6 +133,9 @@ const Croquetas25 = () => {
         />
         </div>
       )}
+
+      {/* Contenido extra del contenedor (p.ej. volver a Croquetas 26) */}
+      {!selectedTrack && !tracksLoading && menuOverlay}
 
       {/* ESTADO 3: Reproduciendo colección */}
       {selectedTrack && (

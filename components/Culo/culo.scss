@@ -1,0 +1,668 @@
+// =============================================================================
+// El Culo · Croquetas 26
+// =============================================================================
+
+$bg: #05070d;
+$ink: #e9eef7;
+$muted: rgba(233, 238, 247, 0.6);
+$ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+$mono: var(--font-mono), ui-monospace, monospace;
+
+.s-espadas { color: #ff4f6d; }
+.s-copas { color: #ffb020; }
+.s-oros { color: #00e5ff; }
+.s-bastos { color: #3dffa8; }
+
+// --- Controles comunes ---------------------------------------------------------
+
+.culo-btn {
+  min-height: 46px;
+  padding: 10px 22px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  color: $ink;
+  font: 600 15px/1 var(--font-display), system-ui, sans-serif;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s $ease, background 0.2s ease, opacity 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+
+  &:active:not(:disabled) { transform: scale(0.96); }
+  &:disabled { opacity: 0.35; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid var(--accent, #ff4fa3); outline-offset: 2px; }
+
+  &--primary {
+    border-color: transparent;
+    background: var(--accent, #ff4fa3);
+    color: $bg;
+  }
+}
+
+.culo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: $mono;
+  font-size: 12px;
+  color: $muted;
+
+  input {
+    min-height: 46px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(0, 0, 0, 0.35);
+    color: $ink;
+    font: 16px var(--font-display), system-ui, sans-serif; // 16px: iOS no hace zoom
+    &:focus { outline: 2px solid var(--accent, #ff4fa3); outline-offset: 1px; }
+  }
+}
+
+.culo-muted { color: $muted; font-size: 14px; }
+
+// --- Lobby ---------------------------------------------------------------------
+
+.culo-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1100px;
+  margin: 0 auto;
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
+  }
+}
+
+.culo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+
+  &__title {
+    font-weight: 700;
+    font-size: 1.15rem;
+  }
+}
+
+.culo-rules {
+  grid-column: 1 / -1;
+  ul { display: grid; gap: 8px; padding-left: 18px; color: $muted; line-height: 1.5; }
+  b { color: $ink; }
+}
+
+// --- Página de partida -----------------------------------------------------------
+
+.culo-page {
+  --card-w: 132px;
+  position: relative;
+  isolation: isolate;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 3fr) minmax(90px, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas:
+    'top top top'
+    'left opp right'
+    'left table right'
+    'status status status'
+    'controls controls controls'
+    'hand hand hand';
+  gap: 6px 12px;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    0
+    max(12px, env(safe-area-inset-left));
+  color: $ink;
+  font-family: var(--font-display), system-ui, sans-serif;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  &--center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px;
+    text-align: center;
+  }
+}
+
+.culo-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  &__title {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-weight: 800;
+    font-size: 1.3rem;
+    letter-spacing: -0.02em;
+
+    small {
+      font: 11px $mono;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+  }
+}
+
+// --- Rivales ---------------------------------------------------------------------
+
+.culo-opp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  align-self: center;
+  padding: 8px;
+  border-radius: 14px;
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+
+  &--left { grid-area: left; }
+  &--top { grid-area: opp; }
+  &--right { grid-area: right; }
+
+  &.is-turn {
+    background: rgba(255, 255, 255, 0.04);
+    box-shadow: 0 0 0 1px var(--accent), 0 0 24px -6px var(--accent);
+  }
+
+  &__fan {
+    position: relative;
+    width: 120px;
+    height: 64px;
+  }
+
+  .culo-card.culo-opp__back {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 40px;
+    transform-origin: 50% 120%;
+    transform: translateX(-50%) rotate(calc(var(--k) * 7deg));
+  }
+
+  &__info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  &__name { font-weight: 700; font-size: 14px; }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 8px;
+    font: 11px $mono;
+    color: $muted;
+
+    i { color: var(--accent); font-style: normal; }
+  }
+}
+
+.culo-role {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+  color: $bg;
+  background: #aaa;
+
+  &--presi { background: #ffd23f; }
+  &--vice { background: #c0c8d8; }
+  &--viceculo { background: #c98a3d; }
+  &--culo { background: #8a4b2a; color: #fff; }
+}
+
+// --- Mesa --------------------------------------------------------------------------
+
+.culo-table {
+  grid-area: table;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  border-radius: 50% / 40%;
+  background:
+    radial-gradient(ellipse at center, rgba(255, 79, 163, 0.08), transparent 70%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.015) 0 2px, transparent 2px 8px);
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+  transition: border-color 0.3s ease, background 0.3s ease;
+
+  &.is-droppable { border-color: var(--accent); }
+
+  &__empty {
+    font: 12px $mono;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: $muted;
+  }
+
+  &__drop {
+    position: absolute;
+    bottom: 8px;
+    font: 11px $mono;
+    color: var(--accent);
+    opacity: 0.8;
+  }
+}
+
+.culo-pile {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  animation: culo-drop 0.35s $ease both;
+
+  &__card {
+    --w: calc(var(--card-w) * 0.82);
+    width: var(--w);
+    margin: 0 calc(var(--w) * -0.28);
+    transform: rotate(calc(var(--k) * 8deg)) translateY(calc(var(--k) * var(--k) * 4px));
+  }
+
+  &__who {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font: 12px $mono;
+    color: $muted;
+  }
+
+  &.is-salto .culo-pile__who {
+    color: var(--accent);
+    font-weight: 700;
+    animation: culo-pulse 0.6s ease 2;
+  }
+}
+
+@keyframes culo-drop {
+  from { opacity: 0; transform: translateY(40px) scale(1.12) rotate(-4deg); }
+}
+
+@keyframes culo-pulse {
+  50% { transform: translateX(-50%) scale(1.25); }
+}
+
+.culo-status {
+  grid-area: status;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  font: 13px $mono;
+  color: $muted;
+  min-height: 20px;
+
+  .is-you { color: $ink; font-weight: 700; }
+  &__error { color: #ff6b6b; }
+}
+
+.culo-controls {
+  grid-area: controls;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  position: relative;
+  z-index: 20;
+}
+
+// Carta ampliada (texto completo)
+.culo-preview {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(var(--card-w) * 1.6 + 70px);
+  width: 210px;
+  z-index: 30;
+  pointer-events: none;
+  animation: culo-fade 0.2s ease both;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.6));
+}
+
+@keyframes culo-fade { from { opacity: 0; transform: translateY(8px); } }
+
+.culo-log {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: calc(var(--card-w) * 1.6 + 70px);
+  max-width: 260px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font: 11px/1.35 $mono;
+  color: $muted;
+  pointer-events: none;
+
+  li:last-child { color: $ink; }
+}
+
+// --- Mano en primera persona ---------------------------------------------------------
+
+.culo-hand {
+  grid-area: hand;
+  position: relative;
+  height: calc(var(--card-w) * 1.5 * 0.92);
+  perspective: 1100px;
+  perspective-origin: 50% 0%;
+  touch-action: none; // los gestos sobre la mano son nuestros (arrastrar cartas)
+
+  &__tilt {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--card-w) * -0.22);
+    width: 0;
+    height: calc(var(--card-w) * 1.5);
+    transform: rotateX(16deg);
+    transform-origin: 50% 100%;
+    transform-style: preserve-3d;
+  }
+
+  &__card {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: var(--card-w);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: grab;
+    transform-origin: 50% 100%;
+    transition: transform 0.28s $ease, filter 0.2s ease;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    filter: drop-shadow(-6px 6px 10px rgba(0, 0, 0, 0.55));
+
+    &:focus-visible { outline: none; .culo-card { box-shadow: 0 0 0 3px var(--accent); } }
+
+    &.is-selected .culo-card {
+      box-shadow: 0 0 0 2px var(--accent), 0 0 26px -4px var(--accent);
+    }
+
+    &.is-dragging {
+      transition: none;
+      cursor: grabbing;
+      filter: drop-shadow(0 24px 30px rgba(0, 0, 0, 0.7));
+    }
+
+    &.is-over .culo-card { box-shadow: 0 0 0 3px #fff, 0 0 30px var(--accent); }
+  }
+}
+
+// --- Carta -----------------------------------------------------------------------
+
+.culo-card {
+  --suit: #fff;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 9%/6%;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--suit) 16%, transparent), transparent 60%),
+    linear-gradient(180deg, #121826, #0b0f1a);
+  border: 1.5px solid var(--suit);
+  color: $ink;
+  container-type: inline-size;
+  text-align: left;
+
+  &__corner {
+    position: absolute;
+    top: 5%;
+    left: 6%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    width: 14%;
+
+    &--br {
+      top: auto;
+      left: auto;
+      right: 6%;
+      bottom: 5%;
+      transform: rotate(180deg);
+    }
+
+    .culo-suit { width: 100%; }
+  }
+
+  &__num {
+    font: 800 13cqw/1 var(--font-display), system-ui, sans-serif;
+    color: var(--suit);
+  }
+
+  &__body {
+    position: absolute;
+    inset: 9% 18%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4cqw;
+    text-align: center;
+  }
+
+  &__theme {
+    font: 700 6.5cqw/1 $mono;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--suit);
+  }
+
+  &__big { width: 30cqw; opacity: 0.9; }
+
+  &__title {
+    font: 800 9.5cqw/1.05 var(--font-display), system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  &__text {
+    font: 6.4cqw/1.3 var(--font-display), system-ui, sans-serif;
+    color: rgba(233, 238, 247, 0.78);
+  }
+
+  &__tone {
+    position: absolute;
+    top: 4%;
+    right: 6%;
+    font-size: 9cqw;
+  }
+
+  &.tone-bueno .culo-card__tone { color: #3dffa8; }
+  &.tone-malo .culo-card__tone { color: #ff4f6d; }
+
+  &.is-compact {
+    .culo-card__body { inset: 12% 14%; gap: 5cqw; }
+    .culo-card__title { font-size: 12cqw; }
+    .culo-card__big { width: 36cqw; }
+  }
+
+  // Dorso
+  &--back {
+    border-color: rgba(255, 255, 255, 0.25);
+    background:
+      repeating-linear-gradient(45deg, rgba(255, 79, 163, 0.35) 0 3px, transparent 3px 9px),
+      repeating-linear-gradient(-45deg, rgba(0, 229, 255, 0.25) 0 3px, transparent 3px 9px),
+      #0b0f1a;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.culo-suit { display: block; height: auto; }
+
+// --- Overlays -----------------------------------------------------------------------
+
+.culo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 7, 13, 0.72);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: culo-fade 0.25s ease both;
+}
+
+.culo-share,
+.culo-ranking,
+.culo-join {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(100%, 380px);
+  padding: 24px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0b0f1a;
+  text-align: center;
+}
+
+.culo-share {
+  &__title { font-weight: 800; font-size: 1.2rem; }
+
+  &__qr {
+    width: min(70vw, 240px);
+    aspect-ratio: 1;
+    padding: 10px;
+    border-radius: 14px;
+    background: #fff;
+    color: $bg;
+    display: grid;
+    place-items: center;
+
+    img { width: 100%; height: 100%; image-rendering: pixelated; }
+  }
+
+  &__hint { font-size: 13px; color: $muted; }
+
+  &__link {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(0, 0, 0, 0.35);
+      color: $ink;
+      font: 13px $mono;
+    }
+  }
+
+  &__actions { display: flex; gap: 8px; }
+}
+
+.culo-ranking {
+  &__title { font-weight: 800; font-size: 1.3rem; }
+
+  ol {
+    list-style: none;
+    display: grid;
+    gap: 8px;
+    width: 100%;
+
+    li {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      b { min-width: 86px; text-align: left; }
+    }
+  }
+}
+
+.culo-join {
+  text-align: left;
+  align-items: stretch;
+  &__title { font-weight: 800; font-size: 1.2rem; text-align: center; }
+  &__error { color: #ff6b6b; font-size: 14px; }
+}
+
+// --- Móvil ---------------------------------------------------------------------------
+
+@media (max-width: 720px) {
+  .culo-page {
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas:
+      'top top top'
+      'left opp right'
+      'table table table'
+      'status status status'
+      'controls controls controls'
+      'hand hand hand';
+    gap: 4px 6px;
+  }
+
+  .culo-top__title { font-size: 1.05rem; }
+  .culo-top .c26-pill { padding: 8px 12px; font-size: 12px; min-height: 40px; white-space: nowrap; }
+  .culo-top__title small { white-space: nowrap; font-size: 10px; }
+
+  .culo-opp {
+    padding: 4px;
+    &__fan { width: 70px; height: 40px; }
+    .culo-card.culo-opp__back { width: 24px; }
+    &__name { font-size: 12px; }
+  }
+
+  .culo-preview {
+    left: 50%;
+    right: auto;
+    width: 180px;
+    transform: translateX(-50%);
+    bottom: auto;
+    top: 30%;
+  }
+
+  .culo-log { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .culo-pile, .culo-overlay, .culo-preview { animation: none !important; }
+  .culo-hand__card { transition: none; }
+}
+
+@media (max-width: 720px) {
+  .culo-hide-sm { display: none; }
+}
