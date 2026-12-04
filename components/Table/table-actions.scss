@@ -1,0 +1,46 @@
+// Acciones a los lados de la mesa central y pila sin saltos
+
+// Botones laterales (Paso a la izquierda, Echar/Jugar a la derecha)
+.tbl-side {
+  position: absolute;
+  top: 50%;
+  z-index: 26;
+  translate: 0 -50%;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 96px;
+  height: auto !important;
+  padding: 16px 14px !important;
+  animation: tbl-side-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+
+  .gbtn__icon { width: 26px; height: 26px; }
+
+  &--left { left: 2%; }
+  &--right { right: 2%; }
+}
+
+@keyframes tbl-side-in {
+  from { opacity: 0; scale: 0.6; }
+}
+
+@media (max-width: 640px) {
+  .tbl-side {
+    min-width: 72px;
+    padding: 12px 8px !important;
+    font-size: 15px !important;
+
+    &--left { left: 0; }
+    &--right { right: 0; }
+  }
+}
+
+// La fila inferior ya solo lleva "ver mano": que no ocupe casi nada
+.tbl__actions { min-height: 0; padding: 2px 12px; }
+
+// Jugada propia en vuelo: invisible en la pila hasta que aterriza la carta
+.tbl-pile__play.is-hidden { opacity: 0; animation: none; }
+.tbl-pile__play.is-mine { animation: none; }
+
+// La carta voladora desaparece al aterrizar (sin fundido): la pila toma el relevo
+.tbl-flyer { transition-duration: 0.68s; }
+.tbl-flyer.is-go { animation: none; }

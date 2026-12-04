@@ -2,8 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { getCroquetaGeometry } from './engine/geometry';
-import { drawCroqueta, makeRotation, unitForRect, rgba, CAMERA_DISTANCE } from './engine/render';
+import { getShape } from './engine/shapes';
+import { makeRotation, unitForRect, rgba, CAMERA_DISTANCE } from './engine/render';
 import {
   prefersReducedMotion, tween, lerp, clamp01, easeOutCubic, easeInCubic, easeInOutCubic,
 } from './motion';
@@ -16,7 +16,7 @@ export const useCroquetaTransition = () => {
   return ctx;
 };
 
-export const HOME_BACKGROUND = '#05070d';
+export const HOME_BACKGROUND = '#16181b';
 const MAX_DPR = 2;
 const D = CAMERA_DISTANCE;
 
@@ -81,8 +81,8 @@ export default function TransitionLayer({ children }) {
     const { info } = st;
     const bg = info.background || HOME_BACKGROUND;
     const reduced = prefersReducedMotion();
-    const geometry = getCroquetaGeometry(info.seed);
-    const o = info.getOrientation?.() || { yaw: 0.6, pitch: -0.32, roll: 0.08 };
+    const { geometry, draw: drawShape } = getShape(info.shape || 'nacho', info.seed);
+    const o = info.getOrientation?.() || { yaw: 0.6, pitch: -0.4, roll: 0.06 };
     const rotation = makeRotation(o.yaw, o.pitch, o.roll);
 
     let veil = 0;
@@ -125,7 +125,7 @@ export default function TransitionLayer({ children }) {
       ctx.fillRect(0, 0, W, H);
     }
     if (!reduced && lineAlpha > 0.01) {
-      drawCroqueta(ctx, geometry, {
+      drawShape(ctx, geometry, {
         cx, cy, unit, rotation, dist,
         color: info.accent,
         alpha: lineAlpha,
@@ -163,7 +163,7 @@ export default function TransitionLayer({ children }) {
     st.targetPath = null;
     stopAnim();
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      st.anim = tween(prefersReducedMotion() ? 200 : 650, (t) => {
+      st.anim = tween(prefersReducedMotion() ? 200 : 900, (t) => {
         st.post = t;
         st.fade = 1 - t;
       }, easeOutCubic);
@@ -226,10 +226,10 @@ export default function TransitionLayer({ children }) {
     const reduced = prefersReducedMotion();
     const from = st.p;
     if (from < 1) {
-      st.anim = tween(reduced ? 150 : 380 * (1 - from) + 120, (t) => { st.p = lerp(from, 1, t); }, easeInOutCubic);
+      st.anim = tween(reduced ? 150 : 520 * (1 - from) + 160, (t) => { st.p = lerp(from, 1, t); }, easeInOutCubic);
       if (!(await st.anim)) return;
     }
-    st.anim = tween(reduced ? 120 : 720, (t) => { st.c = t; });
+    st.anim = tween(reduced ? 120 : 1000, (t) => { st.c = t; });
     if (!(await st.anim)) return;
     navigate(href);
   }, [loop, navigate, router]);
@@ -238,13 +238,18 @@ export default function TransitionLayer({ children }) {
     const st = s.current;
     if (st.mode === 'enter' || st.mode === 'exit') return;
     stopAnim();
+    // Al volver a la home, el nacho de esta sección cae de nuevo en el bol
+    if (href === '/' && typeof window !== 'undefined') {
+      const slug = (window.location.pathname.split('/')[1] || '').trim();
+      if (slug) window.__nachoReturn = { slug, at: Date.now() };
+    }
     st.info = info;
     st.mode = 'exit';
     setActiveKey(info.key);
     setBlocking(true);
     router.prefetch?.(href);
     loop();
-    st.anim = tween(prefersReducedMotion() ? 200 : 900, (t) => { st.x = t; });
+    st.anim = tween(prefersReducedMotion() ? 200 : 1250, (t) => { st.x = t; });
     if (!(await st.anim)) return;
     navigate(href);
   }, [loop, navigate, router]);

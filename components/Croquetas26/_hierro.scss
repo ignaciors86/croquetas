@@ -1,0 +1,149 @@
+// =============================================================================
+// Hierro y Cromo — sistema de diseño (materiales, tipografía, color)
+// Grafito, acero cepillado, cromo, placas atornilladas y un único acento:
+// naranja de seguridad. Nada de neones ni brillos de colores.
+// =============================================================================
+
+// --- Color --------------------------------------------------------------------
+$graphite-0: #0f1012;   // fondo profundo
+$graphite-1: #16181b;   // fondo
+$iron: #202328;         // planchas
+$iron-2: #2a2e34;       // planchas claras
+$steel: #4a5059;        // aristas, líneas
+$steel-light: #8b939d;  // texto secundario
+$chrome: #e9edf1;       // texto principal / reflejos
+$paper: #efe9dd;        // etiquetas de papel
+$safety: #ff5a1f;       // acento único (esmalte naranja industrial)
+$safety-dark: #c23d0c;
+$ok: #9bd16a;           // piloto verde
+$warn: #ffc23d;         // piloto ámbar
+
+// --- Tipografía -------------------------------------------------------------------
+$display: var(--font-display), 'Arial Narrow', system-ui, sans-serif;
+$mono: var(--font-mono), ui-monospace, monospace;
+$serif: var(--font-serif), Georgia, serif;
+
+// font-stretch mueve el eje 'wdth' de Archivo (fuente variable)
+@mixin condensed($weight: 800, $stretch: 72%) {
+  font-family: $display;
+  font-weight: $weight;
+  font-stretch: $stretch;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+@mixin serial {
+  font-family: $mono;
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+// --- Materiales ---------------------------------------------------------------------
+
+// Acero cepillado (líneas finas horizontales + reflejo suave)
+@mixin brushed($base: $iron, $sheen: 0.06) {
+  background-color: $base;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, $sheen), transparent 40%, rgba(0, 0, 0, 0.18)),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 7px);
+}
+
+// Cromo para texto
+@mixin chrome-text {
+  background: linear-gradient(180deg, #ffffff 0%, #dfe5eb 30%, #7d8894 48%, #2b3139 52%, #9aa6b3 60%, #f5f8fa 85%, #b4bec8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+// Texto grabado sobre metal
+@mixin engraved($color: $steel-light) {
+  color: $color;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.08), 0 -1px 0 rgba(0, 0, 0, 0.6);
+}
+
+// Placa atornillada (4 remaches en las esquinas)
+@mixin plate($base: $iron) {
+  @include brushed($base);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 1px 0 rgba(0, 0, 0, 0.6),
+    0 8px 18px rgba(0, 0, 0, 0.35);
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 3px 3px, #9aa2ab 0 1.5px, #3a3f46 2px, transparent 2.6px) top left / 7px 7px no-repeat,
+      radial-gradient(circle at 3px 3px, #9aa2ab 0 1.5px, #3a3f46 2px, transparent 2.6px) top right / 7px 7px no-repeat,
+      radial-gradient(circle at 3px 3px, #9aa2ab 0 1.5px, #3a3f46 2px, transparent 2.6px) bottom left / 7px 7px no-repeat,
+      radial-gradient(circle at 3px 3px, #9aa2ab 0 1.5px, #3a3f46 2px, transparent 2.6px) bottom right / 7px 7px no-repeat;
+  }
+}
+
+// Ranura / hueco rehundido
+@mixin recess($base: $graphite-0) {
+  background: $base;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+// Pulsador mecanizado
+@mixin key($face: $iron-2, $edge: #0b0c0e, $ink: $chrome) {
+  @include condensed(800, 78%);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 8px;
+  color: $ink;
+  cursor: pointer;
+  text-decoration: none;
+  background-color: $face;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.22)),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.3),
+    0 4px 0 $edge,
+    0 8px 16px rgba(0, 0, 0, 0.4);
+  transform: translateY(0);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+
+  &:not(:disabled):active {
+    transform: translateY(3px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.3),
+      0 1px 0 $edge,
+      0 3px 8px rgba(0, 0, 0, 0.4);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    filter: saturate(0.2) brightness(0.65);
+  }
+
+  &:focus-visible { outline: 2px solid $safety; outline-offset: 3px; }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:disabled):hover { filter: brightness(1.08); }
+  }
+}
+
+// Franjas de peligro (amarillo/negro)
+@mixin hazard($w: 14px) {
+  background: repeating-linear-gradient(-45deg, $warn 0 $w, #111 $w ($w * 2));
+}

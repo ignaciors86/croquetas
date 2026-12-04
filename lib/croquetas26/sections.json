@@ -4,39 +4,25 @@
   "sections": [
     {
       "slug": "el-culo",
-      "code": "CRQ·26/01",
+      "code": "NCH·26/01",
       "title": "El Culo",
       "subtitle": "Juego de cartas · Presi, Vice, Viceculo y Culo",
-      "accent": "#ff4fa3",
-      "seed": 11,
+      "accent": "#ff5a1f",
+      "seed": 10,
       "kind": "game",
-      "href": "/el-culo"
+      "href": "/el-culo",
+      "shape": "nacho"
     },
     {
       "slug": "cartas-contra-la-humanidad",
-      "code": "CRQ·26/02",
+      "code": "NCH·26/02",
       "title": "Cartas contra la Humanidad",
       "subtitle": "Edición 2026 · para gente horrible (pero de izquierdas)",
-      "accent": "#ffb020",
+      "accent": "#ff5a1f",
       "seed": 23,
       "kind": "game",
-      "href": "/cartas-contra-la-humanidad"
-    },
-    {
-      "slug": "croqueta-03",
-      "code": "CRQ·26/03",
-      "title": "Croqueta 03",
-      "subtitle": "Por cocinar",
-      "accent": "#3dffa8",
-      "seed": 37
-    },
-    {
-      "slug": "croqueta-04",
-      "code": "CRQ·26/04",
-      "title": "Croqueta 04",
-      "subtitle": "Por cocinar",
-      "accent": "#8f7bff",
-      "seed": 51
+      "href": "/cartas-contra-la-humanidad",
+      "shape": "nacho"
     },
     {
       "slug": "croquetas-25",
@@ -47,7 +33,9 @@
       "seed": 7,
       "kind": "archive",
       "href": "/croquetas-25",
-      "background": "#000000"
+      "background": "#000000",
+      "shape": "croqueta"
     }
-  ]
+  ],
+  "name": "Nachitos de Hierro y Cromo"
 }

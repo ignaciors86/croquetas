@@ -16,7 +16,7 @@ export function generateStaticParams() {
 
 export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
   const section = pageSections.find((s) => s.slug === params.slug);
-  return section ? { title: `${section.title} · Croquetas 26`, description: section.subtitle } : {};
+  return section ? { title: `${section.title} · Nachitos`, description: section.subtitle } : {};
 }
 
 export default function SectionPage({ params }: { params: { slug: string } }) {

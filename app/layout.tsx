@@ -1,38 +1,44 @@
 import type { Metadata, Viewport } from 'next';
-import { Bricolage_Grotesque, JetBrains_Mono, Fraunces } from 'next/font/google';
+import { Archivo, IBM_Plex_Mono, Fraunces } from 'next/font/google';
 import './globals.css';
 
-const display = Bricolage_Grotesque({
+// Grotesca industrial con eje de anchura: condensada para titulares y
+// etiquetas estampadas, normal para el texto.
+const display = Archivo({
   subsets: ['latin'],
   variable: '--font-display',
+  axes: ['wdth'],
   display: 'swap',
 });
 
+// Solo para números de serie y especificaciones técnicas
+const mono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-mono',
+  display: 'swap',
+});
+
+// Solo para los naipes de papel del Culo
 const serif = Fraunces({
   subsets: ['latin'],
   variable: '--font-serif',
   display: 'swap',
 });
 
-const mono = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-mono',
-  display: 'swap',
-});
-
 export const metadata: Metadata = {
   title: {
-    default: 'Croquetas 26',
+    default: 'Nachitos de Hierro y Cromo',
     template: '%s',
   },
-  description: 'Croquetas de Nochevieja.',
+  description: 'Nachitos de Hierro y Cromo · Nochevieja 2026.',
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover', // para respetar notch / safe areas
-  themeColor: '#05070d',
+  themeColor: '#141619',
   colorScheme: 'dark',
 };
 

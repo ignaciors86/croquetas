@@ -13,17 +13,21 @@ export const saveIdentity = (id, identity, prefix = 'culo') => {
 
 /**
  * Estado de una partida en directo (sondeo por versión) + acciones.
- * Genérico para los juegos de Croquetas 26: api = '/api/culo' | '/api/cah'.
+ * Genérico para los juegos de Nachitos: api = '/api/culo' | '/api/cah'.
  */
 export function useGameSync(gameId, { api, prefix }) {
   const [identity, setIdentity] = useState(null);
+  const [identityLoaded, setIdentityLoaded] = useState(false);
   const [view, setView] = useState(null);
   const [error, setError] = useState(null);
   const [notFound, setNotFound] = useState(false);
   const [cards, setCards] = useState({});
   const versionRef = useRef(-1);
 
-  useEffect(() => { setIdentity(loadIdentity(gameId, prefix)); }, [gameId, prefix]);
+  useEffect(() => {
+    setIdentity(loadIdentity(gameId, prefix));
+    setIdentityLoaded(true);
+  }, [gameId, prefix]);
 
   useEffect(() => {
     fetch(`${api}/cards`).then(r => r.json()).then(({ cards: list }) => {
@@ -38,6 +42,9 @@ export function useGameSync(gameId, { api, prefix }) {
   }, []);
 
   useEffect(() => {
+    // No pedir la vista hasta saber quién eres (si no, se ve un instante el
+    // formulario de "unirse" aunque ya estés sentado)
+    if (!identityLoaded) return undefined;
     let timer = 0;
     let stopped = false;
     const tick = async () => {
@@ -56,7 +63,7 @@ export function useGameSync(gameId, { api, prefix }) {
     };
     tick();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [api, gameId, identity, applyView]);
+  }, [api, gameId, identity, identityLoaded, applyView]);
 
   const act = useCallback(async (action) => {
     if (!identity?.token) return false;

@@ -19,6 +19,7 @@ export default function Section26({ slug }) {
   const info = useMemo(() => ({
     key: `section:${section.slug}`,
     seed: section.seed,
+    shape: section.shape || 'nacho',
     accent: section.accent,
     background: HOME_BACKGROUND,
     getRect: () => wireRef.current?.getRect(),
@@ -50,7 +51,7 @@ export default function Section26({ slug }) {
 
       <nav className="c26-section__top">
         <Link href="/" className="c26-pill" onClick={onLinkClick(goHome)}>
-          <span aria-hidden="true">←</span> Croquetas 26
+          <span aria-hidden="true">←</span> Nachitos
         </Link>
         <span className="c26-section__code">{section.code}</span>
       </nav>
@@ -59,6 +60,7 @@ export default function Section26({ slug }) {
         <CroquetaWire
           ref={wireRef}
           seed={section.seed}
+          shape={section.shape || 'nacho'}
           accent={section.accent}
           zoomDirection="out"
           onZoomEnd={(p, commit) => { if (commit || p >= 1) goHome(); }}

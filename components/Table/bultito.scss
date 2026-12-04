@@ -1,0 +1,335 @@
+// =============================================================================
+// Bultitos (personajes cartoon) y onomatopeyas
+// =============================================================================
+
+$ink: #1d1626;
+$spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+.blt {
+  position: relative;
+  width: var(--blt-size, 88px);
+  aspect-ratio: 100 / 110;
+
+  &__svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  &__lid { fill: var(--blt-color, #c9a3ff); }
+
+  // Flotar y respirar (squash & stretch suave)
+  &__body {
+    transform-origin: 50% 90%;
+    animation: blt-float 3.2s ease-in-out infinite;
+    animation-delay: var(--blt-delay, 0s);
+  }
+
+  &__shadow {
+    transform-origin: 50% 104px;
+    animation: blt-shadow 3.2s ease-in-out infinite;
+    animation-delay: var(--blt-delay, 0s);
+  }
+
+  &__arms ellipse { transition: cx 0.3s $spring, cy 0.3s $spring; }
+
+  &__crown {
+    transform-origin: 50% 18px;
+    animation: blt-crown 2.4s ease-in-out infinite;
+  }
+
+  // Acciones puntuales
+  &--hop .blt__svg { animation: blt-hop 0.75s $spring; }
+  &--shake .blt__svg { animation: blt-shake 0.6s ease-in-out; }
+  &--spin .blt__svg { animation: blt-spin 0.9s $spring; }
+
+  // Gestos que cambian también el cuerpo
+  &--mood-bored .blt__body { animation-duration: 5s; }
+  &--mood-sad .blt__body { animation: blt-sad 4s ease-in-out infinite; }
+  &--mood-think .blt__body { animation: blt-think 1.6s ease-in-out infinite; }
+  &--mood-happy .blt__body { animation: blt-happy 0.9s ease-in-out infinite; }
+}
+
+@keyframes blt-float {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-5px) scale(0.97, 1.04); }
+}
+
+@keyframes blt-shadow {
+  0%, 100% { transform: scale(1); opacity: 0.35; }
+  50% { transform: scale(0.82); opacity: 0.22; }
+}
+
+@keyframes blt-crown {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(5deg) translateY(-1px); }
+}
+
+@keyframes blt-hop {
+  0% { transform: translateY(0) scale(1, 1); }
+  20% { transform: translateY(2px) scale(1.12, 0.86); }
+  45% { transform: translateY(-18px) scale(0.9, 1.12); }
+  70% { transform: translateY(0) scale(1.08, 0.92); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes blt-shake {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-9deg); }
+  40% { transform: rotate(8deg); }
+  60% { transform: rotate(-6deg); }
+  80% { transform: rotate(4deg); }
+}
+
+@keyframes blt-spin {
+  0% { transform: rotate(0) scale(1); }
+  50% { transform: rotate(200deg) scale(1.15) translateY(-10px); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes blt-sad {
+  0%, 100% { transform: translateY(2px) scale(1.03, 0.96); }
+  50% { transform: translateY(4px) scale(1.05, 0.94); }
+}
+
+@keyframes blt-think {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg) translateY(-2px); }
+}
+
+@keyframes blt-happy {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-8px) scale(0.95, 1.06); }
+}
+
+// --- Asiento con Bultito --------------------------------------------------------------
+
+.tbl-seat--blt {
+  width: 132px;
+  gap: 2px;
+
+  .tbl-seat__char {
+    position: relative;
+    display: grid;
+    place-items: center;
+    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+  }
+
+  // anillo de "le toca" bajo el personaje
+  &.is-active .tbl-seat__char::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 70%;
+    height: 12px;
+    border-radius: 50%;
+    translate: -50% 0;
+    border: 3px solid #ff5a1f;
+    box-shadow: 0 0 14px rgba(255, 90, 31, 0.7);
+    animation: blt-ring 1.2s ease-in-out infinite;
+    z-index: -1;
+  }
+
+  &.is-highlight .tbl-seat__char { filter: drop-shadow(0 0 18px rgba(255, 210, 63, 0.8)); }
+
+  .tbl-seat__bot {
+    left: 2px;
+    top: 4px;
+  }
+
+  .tbl-seat__badge {
+    right: 0;
+    top: 6px;
+  }
+}
+
+.tbl-seat__count {
+  position: absolute;
+  right: 18px;
+  top: 52px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: $ink;
+  border: 2px solid #fff;
+  color: #fff;
+  font: 900 12px/18px var(--font-display), system-ui, sans-serif;
+  text-align: center;
+}
+
+@keyframes blt-ring {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.6; }
+}
+
+// --- Onomatopeyas de cómic -------------------------------------------------------------
+
+.onoma {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  z-index: 30;
+  padding: 2px 4px;
+  font: 900 clamp(18px, 2.4vw, 26px)/1 var(--font-display), system-ui, sans-serif;
+  font-stretch: 75%;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: #ffe14d;
+  -webkit-text-stroke: 5px $ink;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 $ink;
+  pointer-events: none;
+  animation: onoma-pop 1.6s $spring both;
+
+  &--pink { color: #ff6fb1; }
+  &--cyan { color: #7fe7ff; }
+  &--green { color: #9bff7a; }
+  &--yellow { color: #ffe14d; }
+}
+
+@keyframes onoma-pop {
+  0% { opacity: 0; transform: translate(-50%, 10px) rotate(var(--rot)) scale(0.2); }
+  18% { opacity: 1; transform: translate(-50%, -18px) rotate(var(--rot)) scale(1.25); }
+  30% { transform: translate(-50%, -14px) rotate(var(--rot)) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, -26px) rotate(var(--rot)) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -40px) rotate(var(--rot)) scale(0.9); }
+}
+
+// Ojos en blanco: las pupilas suben y dan media vuelta
+.blt__pupil {
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &--roll { animation: blt-roll 1.1s ease-in-out 1 both; }
+}
+
+@keyframes blt-roll {
+  0% { transform: translate(0, 0); }
+  35% { transform: translate(-2px, -4px); }
+  65% { transform: translate(2px, -4.5px); }
+  100% { transform: translate(1px, -3.5px); }
+}
+
+.blt__tongue {
+  transform-origin: 51px 66px;
+  animation: blt-tongue 0.25s ease-in-out infinite alternate;
+}
+
+@keyframes blt-tongue {
+  from { transform: scaleY(0.9) rotate(-4deg); }
+  to { transform: scaleY(1.1) rotate(4deg); }
+}
+
+// --- Repertorio corporal -------------------------------------------------------------
+// El contenedor .blt__svg hace los movimientos sueltos; .blt__body sigue flotando.
+.blt__svg { transform-origin: 50% 95%; }
+
+.blt--move-sway .blt__svg { animation: blt-m-sway 1.8s ease-in-out; }
+.blt--move-lean .blt__svg { animation: blt-m-lean 1.8s ease-in-out; }
+.blt--move-peek-l .blt__svg { animation: blt-m-peek 1.8s ease-in-out; --dir: -1; }
+.blt--move-peek-r .blt__svg { animation: blt-m-peek 1.8s ease-in-out; --dir: 1; }
+.blt--move-stretch .blt__svg { animation: blt-m-stretch 1.8s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.blt--move-dance .blt__svg { animation: blt-m-dance 1.8s ease-in-out; }
+.blt--move-bounce .blt__svg { animation: blt-m-bounce 1.8s ease-in-out; }
+.blt--move-tilt .blt__svg { animation: blt-m-tilt 1.8s ease-in-out; }
+.blt--move-wiggle .blt__svg { animation: blt-m-wiggle 1.8s ease-in-out; }
+
+@keyframes blt-m-sway { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+@keyframes blt-m-lean { 30%, 70% { transform: translateY(6px) scale(1.04, 0.96) rotate(0deg); } 50% { transform: translateY(8px) scale(1.06, 0.94); } }
+@keyframes blt-m-peek { 30%, 70% { transform: translateX(calc(var(--dir) * 14px)) rotate(calc(var(--dir) * 14deg)); } }
+@keyframes blt-m-stretch { 20% { transform: scale(1.1, 0.85); } 45% { transform: scale(0.88, 1.18) translateY(-6px); } 70% { transform: scale(1.04, 0.96); } }
+@keyframes blt-m-dance {
+  12% { transform: rotate(-10deg) translateY(-4px); }
+  25% { transform: rotate(10deg) translateY(0); }
+  37% { transform: rotate(-10deg) translateY(-4px); }
+  50% { transform: rotate(10deg) translateY(0); }
+  62% { transform: rotate(-6deg) translateY(-3px); }
+  75% { transform: rotate(0deg); }
+}
+@keyframes blt-m-bounce { 15%, 45%, 75% { transform: translateY(-10px) scale(0.95, 1.06); } 30%, 60%, 90% { transform: translateY(0) scale(1.06, 0.94); } }
+@keyframes blt-m-tilt { 30%, 70% { transform: rotate(12deg) translateX(4px); } }
+@keyframes blt-m-wiggle { 10%, 30%, 50% { transform: skewX(6deg); } 20%, 40%, 60% { transform: skewX(-6deg); } 70% { transform: skewX(0); } }
+
+// El cuerpo también acompaña al gesto
+.blt--mood-think .blt__svg { animation: blt-think-tap 1.2s ease-in-out infinite; }
+.blt--mood-bored .blt__svg { transform: translateY(4px) scale(1.06, 0.92); transition: transform 0.4s ease; }
+.blt--mood-shock .blt__svg { animation: blt-flinch 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.blt--mood-annoyed .blt__svg { animation: blt-puff 0.8s ease-in-out infinite alternate; }
+.blt--mood-eyeroll .blt__svg { animation: blt-m-tilt 1.1s ease-in-out; }
+.blt--mood-skeptic .blt__svg { transform: rotate(-6deg); transition: transform 0.3s ease; }
+
+@keyframes blt-think-tap { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(-2deg) translateY(-2px); } }
+@keyframes blt-flinch { 0% { transform: translateY(0); } 30% { transform: translateY(-14px) scale(0.9, 1.15) rotate(-6deg); } 100% { transform: translateY(0); } }
+@keyframes blt-puff { from { transform: scale(1); } to { transform: scale(1.07, 1.04); } }
+
+// --- Caminar a un sitio nuevo (andares de dibujo animado) --------------------------------
+// El asiento se desliza (left/top) mientras el personaje da botecitos, se
+// bambolea de lado a lado y alterna los piececitos.
+
+.tbl-arena .tbl-seat--blt {
+  transition: left 1.4s linear, top 1.4s linear;
+}
+
+.blt__feet { opacity: 0; transition: opacity 0.2s ease; }
+
+.blt--walk {
+  .blt__feet { opacity: 1; }
+  .blt__foot { transform-box: fill-box; transform-origin: 50% 50%; }
+  .blt__foot--l { animation: blt-foot 0.32s ease-in-out infinite; }
+  .blt__foot--r { animation: blt-foot 0.32s ease-in-out infinite 0.16s; }
+  .blt__svg { animation: blt-waddle 0.32s ease-in-out infinite; }
+  .blt__body { animation: blt-hop-step 0.32s ease-in-out infinite; }
+  .blt__shadow { animation: blt-shadow-step 0.32s ease-in-out infinite; }
+}
+
+// Inclinación hacia donde camina
+.walk-l .blt--walk .blt__svg { --lean: -7deg; }
+.walk-r .blt--walk .blt__svg { --lean: 7deg; }
+
+@keyframes blt-waddle {
+  0%, 100% { transform: rotate(calc(var(--lean, 0deg) - 6deg)); }
+  50% { transform: rotate(calc(var(--lean, 0deg) + 6deg)); }
+}
+
+@keyframes blt-hop-step {
+  0%, 100% { transform: translateY(0) scale(1.03, 0.97); }
+  50% { transform: translateY(-9px) scale(0.97, 1.04); }
+}
+
+@keyframes blt-foot {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(4px, -5px) rotate(-18deg); }
+}
+
+@keyframes blt-shadow-step {
+  0%, 100% { transform: scale(1); opacity: 0.35; }
+  50% { transform: scale(0.8); opacity: 0.22; }
+}
+
+// Más grandes, con el nombre pegado al personaje
+.tbl-seat--blt { width: 200px; }
+.tbl-seat--blt .blt { --blt-size: 180px; }
+.tbl-seat--blt .tbl-seat__name { margin-top: -12%; }
+
+// Contador de cartas junto a las cartas que sujeta (no sobre la cara)
+.tbl-seat--blt .tbl-seat__count {
+  top: auto;
+  right: 8%;
+  bottom: 34%;
+}
+
+@media (max-width: 1100px), (max-height: 760px) {
+  .tbl-seat--blt { width: 160px; }
+  .tbl-seat--blt .blt { --blt-size: 142px; }
+}
+
+@media (max-width: 640px) {
+  .tbl-seat--blt { width: 116px; }
+  .tbl-seat--blt .blt { --blt-size: 104px; }
+  .onoma { -webkit-text-stroke-width: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blt__body, .blt__shadow, .blt__crown, .blt__svg, .onoma { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}

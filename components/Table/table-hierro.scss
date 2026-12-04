@@ -1,0 +1,475 @@
+// =============================================================================
+// Piel "Hierro y Cromo" de las mesas de juego. Se carga después de table.scss
+// y sustituye la piel anterior (neones, mantel, cartoon) sin tocar el layout.
+// =============================================================================
+@use '../Croquetas26/hierro' as h;
+
+.tbl { font-family: h.$display; color: h.$chrome; }
+
+// Fondo: taller oscuro con lámpara
+.tbl--culo .tbl__bg,
+.tbl--cah .tbl__bg {
+  @include h.brushed(h.$graphite-1, 0.02);
+
+  &::after {
+    opacity: 1;
+    mix-blend-mode: normal;
+    background:
+      radial-gradient(ellipse 65% 45% at 50% 18%, rgba(255, 242, 222, 0.13), transparent 70%),
+      radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.6));
+  }
+}
+
+// Banco de trabajo de acero (sustituye al mantel)
+.tbl__felt {
+  -webkit-mask-image: none;
+  mask-image: none;
+  border-radius: 18px;
+  inset: 4% 0 -2%;
+
+  .tbl--culo &,
+  .tbl--cah & {
+    @include h.brushed(#2b2f35, 0.08);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.08),
+      inset 0 -3px 0 rgba(0, 0, 0, 0.5),
+      inset 0 0 120px rgba(0, 0, 0, 0.55),
+      0 30px 60px rgba(0, 0, 0, 0.6);
+  }
+
+  .tbl--cah & { @include h.brushed(#1d2024, 0.06); }
+
+  // Zona de juego grabada
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 12% 10% 10%;
+    border-radius: 50%;
+    border: 2px solid rgba(0, 0, 0, 0.55);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  // Marcas de esquina en naranja de seguridad
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 4%;
+    background:
+      linear-gradient(h.$safety, h.$safety) top left / 28px 3px no-repeat,
+      linear-gradient(h.$safety, h.$safety) top left / 3px 28px no-repeat,
+      linear-gradient(h.$safety, h.$safety) top right / 28px 3px no-repeat,
+      linear-gradient(h.$safety, h.$safety) top right / 3px 28px no-repeat;
+    opacity: 0.8;
+  }
+}
+
+// HUD
+.tbl__title {
+  strong {
+    @include h.condensed(800, 76%);
+    font-size: clamp(18px, 2.4vw, 24px);
+    letter-spacing: 0.04em;
+  }
+
+  span {
+    @include h.serial;
+    opacity: 1;
+    color: h.$steel-light;
+  }
+}
+
+.tbl-icon {
+  @include h.key(h.$iron-2);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+// --- Rivales: fichas metálicas ---------------------------------------------------
+
+.tbl-seat {
+  &__avatar {
+    width: 58px;
+    height: 58px;
+    background:
+      radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.35), transparent 55%),
+      repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.04) 0deg 3deg, rgba(0, 0, 0, 0.05) 3deg 6deg),
+      linear-gradient(160deg, #a9b2bc, #5a626c 55%, #30353b);
+    box-shadow:
+      0 0 0 3px var(--seat-color),
+      0 0 0 5px #0d0e10,
+      0 6px 14px rgba(0, 0, 0, 0.55);
+    @include h.condensed(900, 70%);
+    font-size: 26px;
+    color: #1a1d21;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+
+    &::before {
+      inset: -9px;
+      background: conic-gradient(from 0deg, h.$safety, transparent 40%, h.$safety 75%, transparent);
+    }
+  }
+
+  &.is-highlight &__avatar {
+    box-shadow: 0 0 0 3px h.$warn, 0 0 0 5px #0d0e10, 0 0 30px rgba(255, 194, 61, 0.6);
+  }
+
+  &__name {
+    @include h.condensed(800, 80%);
+    font-size: 15px;
+    letter-spacing: 0.04em;
+    text-shadow: 0 1px 0 #000;
+  }
+
+  // Etiqueta estampada de cargo / Zar
+  &__badge {
+    right: -20px;
+    top: -10px;
+    padding: 3px 6px 2px;
+    border-radius: 2px;
+    background: h.$paper;
+    color: #241f1a;
+    @include h.serial;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    transform: rotate(8deg);
+    filter: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  }
+
+  &__bot {
+    left: 50%;
+    bottom: -9px;
+    translate: -50% 0;
+    padding: 1px 5px;
+    border-radius: 2px;
+    background: #0d0e10;
+    color: h.$steel-light;
+    @include h.serial;
+    font-size: 8px;
+    font-style: normal;
+  }
+
+  &__status {
+    @include h.serial;
+    font-size: 10px;
+    padding: 3px 8px 2px;
+    border-radius: 3px;
+
+    &.tone-play { background: h.$paper; color: #241f1a; }
+    &.tone-hot { background: h.$safety; color: #1a0f08; }
+    &.tone-win { background: h.$warn; color: #1a1408; }
+    &.tone-muted { background: #0d0e10; color: h.$steel-light; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+  }
+}
+
+.tbl-bubble {
+  border-radius: 3px;
+  background: h.$paper;
+  @include h.serial;
+  font-size: 11px;
+  color: #241f1a;
+
+  &.is-thinking i { background: #241f1a; }
+}
+
+.tbl-fan__count {
+  background: #0d0e10;
+  border: 1px solid h.$steel;
+  @include h.serial;
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.tbl-score {
+  border-radius: 3px;
+  background: h.$paper;
+  @include h.condensed(900, 75%);
+  font-size: 16px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+
+// --- Mesa central ---------------------------------------------------------------
+
+.tbl-center.is-ready {
+  border-color: rgba(255, 90, 31, 0.6);
+  background: radial-gradient(ellipse, rgba(255, 90, 31, 0.08), transparent 70%);
+}
+
+.tbl-pile__who,
+.tbl-answer__who {
+  border-radius: 2px;
+  background: h.$paper !important;
+  color: #241f1a;
+  @include h.serial;
+  font-size: 10px;
+}
+
+.tbl-pile__empty {
+  @include h.serial;
+  @include h.engraved;
+  opacity: 1;
+}
+
+.tbl-flash {
+  @include h.condensed(900, 66%);
+  @include h.chrome-text;
+  text-shadow: none;
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.7));
+}
+
+.tbl-progress {
+  @include h.recess;
+  @include h.serial;
+  border-radius: 3px;
+}
+
+// --- Botones: pulsadores mecanizados ---------------------------------------------
+
+.gbtn {
+  @include h.key(h.$iron-2);
+  height: 54px;
+  padding: 0 24px;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: visible;
+
+  &::after { display: none; }
+
+  &__icon { width: 20px; height: 20px; }
+}
+
+.gbtn--primary {
+  @include h.key(h.$safety, #7a2406, #1a0d06);
+  height: 54px;
+  padding: 0 26px;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.gbtn--ghost { background-color: h.$iron-2; }
+.gbtn--round { width: 54px; padding: 0; border-radius: 50%; }
+.gbtn--sm { height: 42px; padding: 0 14px; font-size: 15px; }
+.gbtn--xl { height: 64px; padding: 0 34px; font-size: 22px; animation: none; }
+.gbtn--block { width: 100%; }
+.gbtn[hidden] { display: none; }
+
+// Selector: teclas en una ranura
+.tbl-seg {
+  @include h.recess(#0d0e10);
+  border-radius: 8px;
+  padding: 5px;
+  gap: 5px;
+
+  &__opt {
+    border-radius: 5px;
+    color: h.$steel-light;
+
+    b { @include h.condensed(900, 72%); font-size: 24px; }
+    small { @include h.serial; font-size: 9px; }
+
+    &.is-on {
+      background: h.$safety;
+      color: #1a0d06;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 0 #7a2406;
+    }
+  }
+}
+
+.tbl-wait {
+  @include h.serial;
+  @include h.engraved(h.$chrome);
+  animation: none;
+}
+
+// --- Anuncio: placa estampada con franja de peligro ----------------------------------
+
+.tbl-announce {
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.5), transparent 70%);
+
+  &__burst,
+  &__star { display: none; }
+
+  &__pop {
+    @include h.plate(#2a2e34);
+    gap: 12px;
+    min-width: min(88vw, 560px);
+    padding: 40px 36px 30px;
+    border-radius: 8px;
+    overflow: hidden;
+    animation: tbl-stamp var(--ms, 1.5s) cubic-bezier(0.2, 0.9, 0.2, 1) both;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 10px;
+      @include h.hazard(10px);
+    }
+  }
+
+  &__title {
+    @include h.condensed(900, 64%);
+    @include h.chrome-text;
+    font-size: clamp(54px, 11vw, 132px);
+    line-height: 0.86;
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+    transform: none;
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.75));
+  }
+
+  &__sub {
+    background: h.$paper;
+    color: #241f1a;
+    @include h.serial;
+    font-size: clamp(11px, 1.6vw, 14px);
+    padding: 6px 12px 5px;
+    border-radius: 2px;
+    transform: rotate(-1deg);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  }
+
+  &.tone-win .tbl-announce__pop::after { background: h.$warn; }
+  &.tone-muted .tbl-announce__pop::after { background: h.$steel; }
+}
+
+@keyframes tbl-stamp {
+  0% { opacity: 0; transform: translateY(-60px) scale(1.15); }
+  12% { opacity: 1; transform: translateY(0) scale(1); }
+  16% { transform: translateY(3px) scale(0.99); }
+  22%, 80% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(30px) scale(0.98); }
+}
+
+// --- Paneles: lobby, unirse, inspector, podio, reglas -----------------------------
+
+.tbl-join,
+.tbl-rules {
+  @include h.plate(h.$iron);
+  border-radius: 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.tbl-join__title,
+.tbl-rules__title {
+  @include h.condensed(900, 74%);
+  font-size: 26px;
+  letter-spacing: 0.02em;
+}
+
+.tbl-input {
+  @include h.recess(#0d0e10);
+  border-radius: 6px;
+  font-family: h.$display;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.tbl-lobby {
+  &__code { @include h.serial; @include h.engraved; }
+
+  &__title {
+    @include h.condensed(900, 64%);
+    @include h.chrome-text;
+    font-size: clamp(48px, min(11vw, 11vh), 120px);
+    line-height: 0.86;
+    text-shadow: none;
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.7));
+  }
+
+  &__tagline { color: #c7cdd4; font-weight: 500; }
+
+  &__link {
+    @include h.serial;
+    color: h.$steel-light;
+    text-decoration-color: h.$steel;
+  }
+}
+
+.tbl-inspector {
+  @include h.brushed(h.$graphite-1, 0.03);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+
+  &__head { @include h.condensed(900, 76%); font-size: 22px; letter-spacing: 0.04em; }
+  &__hint { @include h.serial; }
+}
+
+.tbl-podium {
+  &__title {
+    @include h.condensed(900, 66%);
+    @include h.chrome-text;
+    text-shadow: none;
+    font-size: clamp(40px, 7vw, 76px);
+  }
+
+  &__step {
+    @include h.plate(h.$iron-2);
+    border-radius: 6px 6px 2px 2px;
+
+    &.pos-0 { @include h.plate(#3a3226); }
+    &.pos-3 { @include h.plate(#1b1d21); }
+  }
+
+  &__emoji { @include h.condensed(900, 70%); @include h.chrome-text; font-size: 38px; }
+  &__name { @include h.condensed(800, 80%); font-size: 16px; }
+  &__role { @include h.serial; opacity: 1; color: h.$steel-light; }
+}
+
+.tbl-scores li {
+  @include h.plate(h.$iron);
+  border-radius: 6px;
+
+  b { color: h.$safety; @include h.condensed(900, 72%); }
+}
+
+.tbl-overlay { background: rgba(8, 9, 10, 0.72); }
+
+.tbl-confetti i { border-radius: 0; }
+
+.tbl .culo-share {
+  @include h.plate(h.$iron);
+  border: 0;
+  border-radius: 8px;
+}
+
+.gload__label {
+  @include h.condensed(800, 78%);
+  font-size: 20px;
+  letter-spacing: 0.08em;
+}
+
+// Arreglos de colocación
+.tbl-arena > .tbl__table { justify-self: stretch; align-self: stretch; }
+
+// Etiqueta BOT arriba a la izquierda del avatar (no pisa el nombre)
+.tbl-seat__bot { left: -10px; top: -6px; bottom: auto; translate: none; }
+
+// En móvil la elipse es más estrecha para que nadie se salga por los lados
+@media (max-width: 640px) {
+  .tbl-arena .tbl-seat { width: 84px; }
+  .tbl-arena .tbl-seat__avatar { width: 46px; height: 46px; font-size: 20px; }
+}
+
+// El cepillado en perspectiva parece escalones: la mesa es acero liso con reflejo
+.tbl--culo .tbl__felt,
+.tbl--cah .tbl__felt {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 30%, rgba(255, 255, 255, 0.07), transparent 70%),
+    linear-gradient(180deg, #34383f 0%, #272b31 55%, #1e2126 100%);
+}
+.tbl--cah .tbl__felt {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 30%, rgba(255, 255, 255, 0.06), transparent 70%),
+    linear-gradient(180deg, #24272c 0%, #1b1e22 60%, #15171a 100%);
+}

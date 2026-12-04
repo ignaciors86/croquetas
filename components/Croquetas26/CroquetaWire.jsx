@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useImperativeHandle, useRef, forwardRef } from 'react';
-import { getCroquetaGeometry } from './engine/geometry';
+import { getShape } from './engine/shapes';
 import {
-  drawCroqueta, drawDimension, drawAxes, makeRotation, unitForRect, CAMERA_DISTANCE,
+  drawDimension, drawAxes, makeRotation, unitForRect, CAMERA_DISTANCE,
 } from './engine/render';
 import { prefersReducedMotion } from './motion';
 
@@ -26,6 +26,7 @@ const PINCH_COMMIT = 0.45;
  */
 const CroquetaWire = forwardRef(function CroquetaWire({
   seed = 1,
+  shape = 'nacho',
   accent = '#00ffff',
   hud = true,
   label,
@@ -42,9 +43,10 @@ const CroquetaWire = forwardRef(function CroquetaWire({
 }, ref) {
   const canvasRef = useRef(null);
   const state = useRef({
-    yaw: initialYaw ?? 0.6 + (seed % 7) * 0.4,
-    pitch: -0.32,
-    roll: 0.08,
+    // Los nachos empiezan casi de cara (de canto se ven como una tira fina)
+    yaw: initialYaw ?? (shape === 'croqueta' ? 0.6 + (seed % 7) * 0.4 : ((seed % 5) - 2) * 0.22),
+    pitch: shape === 'croqueta' ? -0.32 : -0.42,
+    roll: shape === 'croqueta' ? 0.08 : 0.05,
     velYaw: 0,
     velPitch: 0,
     lastInteraction: -Infinity,
@@ -75,7 +77,9 @@ const CroquetaWire = forwardRef(function CroquetaWire({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    const geometry = getCroquetaGeometry(seed);
+    const figure = getShape(shape, seed);
+    const { geometry, draw } = figure;
+    const restPitch = figure.initial.pitch;
     const reduced = prefersReducedMotion();
     const s = state.current;
     let raf = 0;
@@ -108,9 +112,19 @@ const CroquetaWire = forwardRef(function CroquetaWire({
         s.velPitch *= 0.93;
         s.dirty = true;
       } else if (autoRotate && !reduced && !s.dragging && now - s.lastInteraction > 1800) {
-        s.yaw += 0.0045;
-        // Volver suavemente a una inclinación "de plano"
-        s.pitch += (-0.32 - s.pitch) * 0.01;
+        if (shape === 'nacho') {
+          // Nacho: gira en su plano y se balancea, siempre mostrando la cara
+          const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+          s.yaw = wrap(s.yaw);
+          s.pitch = wrap(s.pitch);
+          s.roll += 0.0032;
+          s.yaw += (Math.sin(now / 2600 + seed) * 0.55 - s.yaw) * 0.02;
+          s.pitch += (restPitch + Math.cos(now / 3300 + seed) * 0.22 - s.pitch) * 0.02;
+        } else {
+          s.yaw += 0.0045;
+          // Volver suavemente a una inclinación "de plano"
+          s.pitch += (restPitch - s.pitch) * 0.01;
+        }
         s.dirty = true;
       }
 
@@ -122,7 +136,7 @@ const CroquetaWire = forwardRef(function CroquetaWire({
         const bob = reduced ? 0 : Math.sin(now / 900 + seed) * 3 * dpr;
         const unit = unitForRect(width, height) * (hud ? 0.86 : 1);
         const cy = height / 2 + bob - (hud ? 8 * dpr : 0);
-        const box = drawCroqueta(ctx, geometry, {
+        const box = draw(ctx, geometry, {
           cx: width / 2,
           cy,
           unit,
@@ -134,7 +148,7 @@ const CroquetaWire = forwardRef(function CroquetaWire({
         });
         if (hud && s.reveal > 0.8) {
           ctx.globalAlpha = (s.reveal - 0.8) / 0.2;
-          drawDimension(ctx, box, label ?? `L ${geometry.lengthMm} mm · Ø ${geometry.diameterMm} mm`, accent, dpr);
+          drawDimension(ctx, box, label ?? figure.label, accent, dpr);
           drawAxes(ctx, rot, 24 * dpr, height - 24 * dpr, accent, dpr);
           ctx.globalAlpha = 1;
         }
@@ -168,7 +182,7 @@ const CroquetaWire = forwardRef(function CroquetaWire({
       io.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [seed, accent, hud, label, autoRotate, revealDelay]);
+  }, [seed, shape, accent, hud, label, autoRotate, revealDelay]);
 
   // Gestos
   useEffect(() => {

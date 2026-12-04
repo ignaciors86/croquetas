@@ -14,6 +14,7 @@ function BackTo26() {
   const info = useMemo(() => ({
     key: 'archive-exit',
     seed: archive.seed,
+    shape: 'croqueta',
     accent: archive.accent,
     background: HOME_BACKGROUND,
   }), [archive]);

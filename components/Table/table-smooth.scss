@@ -1,0 +1,88 @@
+// =============================================================================
+// Suavidad y rendimiento: resaltado y arrastre de cartas
+// (sin filter: drop-shadow, que obliga a repintar cada carta en cada fotograma)
+// =============================================================================
+
+$soft: cubic-bezier(0.22, 1, 0.36, 1);       // salida suave
+$spring: cubic-bezier(0.34, 1.45, 0.64, 1);  // pequeño rebote
+
+.tbl-hand__card {
+  // vuelta a la mano / recolocación: suave y algo elástica
+  transition: transform 0.5s $spring;
+  will-change: transform;
+  contain: layout style;
+
+  &.is-dragging {
+    transition: none;
+    cursor: grabbing;
+  }
+}
+
+// Cara interior: sombra normal (barata) en vez de filtro
+.tbl-hand__inner {
+  filter: none !important;
+  transition: transform 0.38s $spring, box-shadow 0.3s ease;
+  transform: translateY(0) rotate(0deg);
+  border-radius: 8px;
+  box-shadow: -6px 10px 18px rgba(0, 0, 0, 0.42);
+}
+
+// Seleccionada: sube en la propia mano y se endereza un poco
+.tbl-hand__card.is-selected .tbl-hand__inner {
+  transform: translateY(calc(var(--card-w) * -0.42)) rotate(var(--lrot, 0deg));
+  box-shadow: -8px 22px 28px rgba(0, 0, 0, 0.5);
+}
+
+// Hover (solo con ratón): asoma un poco, sin mover la zona de clic
+@media (hover: hover) and (pointer: fine) {
+  .tbl-hand__card:not(.is-selected):not(.is-dragging):hover .tbl-hand__inner {
+    transform: translateY(calc(var(--card-w) * -0.14)) scale(1.04);
+  }
+}
+
+// Arrastrando: más sombra; sobre la mesa, se encoge un poco (va a "posarse")
+.tbl-hand__card.is-dragging .tbl-hand__inner {
+  box-shadow: 0 28px 40px rgba(0, 0, 0, 0.55);
+}
+
+.tbl-hand__card.is-over .tbl-hand__inner > * {
+  box-shadow: 0 0 0 3px #fff, 0 0 26px rgba(255, 90, 31, 0.8);
+}
+
+// El reparto, más pausado
+.tbl-hand__card.is-dealing .tbl-hand__inner {
+  animation-duration: 1s;
+  animation-timing-function: $soft;
+}
+
+// Pila y respuestas: sombra en vez de filtro
+.tbl-pile__card {
+  filter: none !important;
+
+  > * { box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45); border-radius: 8px; }
+}
+
+.tbl-tcard__inner { will-change: transform; }
+
+.tbl-tcard.is-dragging .tbl-tcard__inner {
+  filter: none !important;
+
+  > * { box-shadow: 0 30px 44px rgba(0, 0, 0, 0.55); }
+}
+
+.tbl-black { filter: none !important; }
+.tbl-black .cah-card { box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6); }
+
+.tbl-flyer {
+  filter: none !important;
+  transition-timing-function: $soft !important;
+
+  > * { box-shadow: 0 18px 30px rgba(0, 0, 0, 0.5); border-radius: 8px; }
+}
+
+// Personajes: la sombra del SVG ya está dibujada; sin filtro extra
+.tbl-seat--blt .tbl-seat__char { filter: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tbl-hand__card, .tbl-hand__inner { transition: none !important; }
+}

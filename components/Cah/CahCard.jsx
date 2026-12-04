@@ -34,7 +34,7 @@ export default memo(function CahCard({ text, color = 'white', pick = 1, compact 
       {order ? <span className="cah-card__order">{order}</span> : null}
       <div className="cah-card__text">{children || text}</div>
       <div className="cah-card__foot">
-        <span className="cah-card__brand">Croquetas 26</span>
+        <span className="cah-card__brand">Nachitos</span>
         {color === 'black' && pick > 1 && <span className="cah-card__pick">Elige {pick}</span>}
       </div>
     </div>
